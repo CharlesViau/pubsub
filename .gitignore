@@ -1,0 +1,6 @@
+# Compilation Rust
+target/
+
+# Configuration locale de RustRover
+.idea/
+*.iml
