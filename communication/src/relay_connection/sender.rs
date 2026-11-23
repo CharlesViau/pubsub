@@ -1,6 +1,6 @@
 use super::session::Session;
 use crate::quic::{RequestChannel, UnreliablePublisher};
-use crate::{ClientId, Reliability, TopicId};
+use crate::{ClientId, PublishRejection, Reliability, TopicId};
 use crate::{CloseError, RequestError, SendPublicationError};
 use std::sync::Arc;
 
@@ -69,6 +69,19 @@ impl RelaySender {
     pub async fn publish(&mut self, topic_id: TopicId, payload: &[u8]) -> Result<(), RequestError> {
         self.requests
             .publish(topic_id, payload, Reliability::Reliable)
+            .await
+            .map_err(RequestError::from)
+    }
+
+    /// Reliably publishes several messages in one exchange instead of one
+    /// round trip each. Outcomes are returned in the order given; a rejected
+    /// publication does not stop the ones after it.
+    pub async fn publish_batch(
+        &mut self,
+        publications: &[(TopicId, &[u8])],
+    ) -> Result<Vec<Result<(), PublishRejection>>, RequestError> {
+        self.requests
+            .publish_batch(publications)
             .await
             .map_err(RequestError::from)
     }

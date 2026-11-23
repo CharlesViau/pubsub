@@ -10,6 +10,7 @@ use communication::{
     SubscriptionRejection, TopicId, TopicRejection,
 };
 use fixtures::*;
+use std::collections::HashMap;
 use std::time::Duration;
 
 #[tokio::test]
@@ -291,6 +292,143 @@ async fn a_player_beyond_its_publish_rate_is_rejected() {
         beyond_burst,
         Err(RequestError::PublishRejected(PublishRejection::RateLimited))
     ));
+}
+
+#[tokio::test]
+async fn a_batch_is_published_in_order_and_reports_each_outcome() {
+    const PUBLICATIONS: u8 = 150;
+    const REJECTED: usize = 75;
+    let relay = a_relay().build();
+    let mut game_server = relay.service().await;
+    let mut subscriber = relay.service().await;
+    subscriber.subscribe(A_TOPIC).await.unwrap();
+    let payloads: Vec<[u8; 1]> = (0..PUBLICATIONS).map(|sequence| [sequence]).collect();
+    let batch: Vec<(TopicId, &[u8])> = payloads
+        .iter()
+        .enumerate()
+        .map(|(index, payload)| {
+            let topic = if index == REJECTED {
+                A_RUNTIME_TOPIC
+            } else {
+                A_TOPIC
+            };
+            (topic, payload.as_slice())
+        })
+        .collect();
+
+    let nothing = game_server.publish_batch(&[]).await.unwrap();
+    let outcomes = game_server.publish_batch(&batch).await.unwrap();
+    let mut received = Vec::new();
+    while received.len() < batch.len() - 1 {
+        received.push(complete(subscriber.receive()).await.unwrap().payload[0]);
+    }
+    relay.close([game_server, subscriber]).await;
+
+    let accepted: Vec<u8> = (0..PUBLICATIONS)
+        .filter(|sequence| usize::from(*sequence) != REJECTED)
+        .collect();
+    assert!(nothing.is_empty());
+    assert_eq!(
+        outcomes
+            .iter()
+            .enumerate()
+            .filter(|(_, outcome)| outcome.is_err())
+            .map(|(index, outcome)| (index, *outcome))
+            .collect::<Vec<_>>(),
+        [(REJECTED, Err(PublishRejection::TopicNotRegistered))]
+    );
+    assert_eq!(received, accepted);
+}
+
+#[tokio::test]
+async fn reliable_lanes_keep_every_topic_in_its_own_order() {
+    const TOPICS: [TopicId; 4] = [TopicId(8), TopicId(9), TopicId(10), TopicId(11)];
+    const ROUNDS: u8 = 40;
+    let relay = a_relay().with_reliable_lanes(TOPICS.len()).build();
+    let mut game_server = relay.service().await;
+    let mut subscriber = relay.service().await;
+    for topic in TOPICS {
+        game_server.create_topic(topic).await.unwrap();
+        subscriber.subscribe(topic).await.unwrap();
+    }
+    let payloads: Vec<[u8; 1]> = (0..ROUNDS).map(|round| [round]).collect();
+    let batch: Vec<(TopicId, &[u8])> = payloads
+        .iter()
+        .flat_map(|payload| TOPICS.map(|topic| (topic, payload.as_slice())))
+        .collect();
+
+    let outcomes = game_server.publish_batch(&batch).await.unwrap();
+    let mut rounds_by_topic: HashMap<TopicId, Vec<u8>> = HashMap::new();
+    for _ in 0..batch.len() {
+        let delivery = complete(subscriber.receive()).await.unwrap();
+        rounds_by_topic
+            .entry(delivery.topic_id)
+            .or_default()
+            .push(delivery.payload[0]);
+    }
+    relay.close([game_server, subscriber]).await;
+
+    let in_order: Vec<u8> = (0..ROUNDS).collect();
+    assert!(outcomes.iter().all(Result::is_ok));
+    assert_eq!(
+        TOPICS.map(|topic| rounds_by_topic.remove(&topic)),
+        [(); 4].map(|()| Some(in_order.clone()))
+    );
+}
+
+#[tokio::test]
+async fn each_reliable_lane_travels_on_its_own_stream() {
+    let (first_lane_topic, second_lane_topic) = (TopicId(2), TopicId(3));
+    let relay = a_relay().with_reliable_lanes(2).build();
+    let mut game_server = relay.service().await;
+    let mut subscriber = relay.service_accepting_streams(1).await;
+    for topic in [first_lane_topic, second_lane_topic] {
+        game_server.create_topic(topic).await.unwrap();
+        subscriber.subscribe(topic).await.unwrap();
+    }
+
+    game_server
+        .publish(first_lane_topic, A_PAYLOAD)
+        .await
+        .unwrap();
+    let on_the_open_lane = complete(subscriber.receive()).await.unwrap().topic_id;
+    game_server
+        .publish(second_lane_topic, A_PAYLOAD)
+        .await
+        .unwrap();
+    let on_the_refused_lane =
+        tokio::time::timeout(Duration::from_millis(400), subscriber.receive()).await;
+    let arrived_on_refused_lane = on_the_refused_lane.is_ok();
+    relay.close([game_server, subscriber]).await;
+
+    assert_eq!(
+        (on_the_open_lane, arrived_on_refused_lane),
+        (first_lane_topic, false),
+        "the second lane needs a second stream, which this subscriber does not allow"
+    );
+}
+
+#[tokio::test]
+async fn a_receiver_that_is_already_waiting_is_woken_by_its_first_reliable_delivery() {
+    let relay = a_relay().build();
+    let mut game_server = relay.service().await;
+    let mut subscriber = relay.service().await;
+    subscriber.subscribe(A_TOPIC).await.unwrap();
+
+    let waiting = tokio::spawn(async move {
+        let payload = complete(subscriber.receive())
+            .await
+            .unwrap()
+            .payload
+            .to_vec();
+        (subscriber, payload)
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    game_server.publish(A_TOPIC, A_PAYLOAD).await.unwrap();
+    let (subscriber, payload) = waiting.await.unwrap();
+    relay.close([game_server, subscriber]).await;
+
+    assert_eq!(payload, A_PAYLOAD);
 }
 
 #[tokio::test]

@@ -50,6 +50,7 @@ impl QuicClientConnection {
         client_id: ClientId,
         delivery_cache: Arc<DeliveryEncodingCache>,
         max_messages: NonZeroUsize,
+        reliable_lanes: NonZeroUsize,
     ) -> Result<(), ClientError> {
         let mut sender = self.connection.frame_sender();
         let mut completed = None;
@@ -65,7 +66,11 @@ impl QuicClientConnection {
                     .await?
             {
                 let (messages, receipt) = batch.into_parts();
-                send_batch(&mut sender, &delivery_cache, messages, &self.metrics).await?;
+                let lanes = Lanes {
+                    sender: &mut sender,
+                    count: reliable_lanes,
+                };
+                send_batch(lanes, &delivery_cache, messages, &self.metrics).await?;
                 completed = Some(receipt);
             }
         }
@@ -123,15 +128,29 @@ async fn next_delivery_batch(
         .map_err(ClientError::from)
 }
 
+/// The streams a client's reliable deliveries are spread over.
+struct Lanes<'a> {
+    sender: &'a mut FrameSender,
+    count: NonZeroUsize,
+}
+
+impl Lanes<'_> {
+    /// Messages of one topic always share a lane, which keeps them in order.
+    fn lane_of(&self, message: &Message) -> usize {
+        message.topic_id.0 as usize % self.count
+    }
+}
+
 async fn send_batch(
-    sender: &mut FrameSender,
+    lanes: Lanes<'_>,
     delivery_cache: &DeliveryEncodingCache,
     messages: Vec<Arc<Message>>,
     metrics: &RelayMetrics,
 ) -> Result<(), ClientError> {
     for message in messages {
         let frame = delivery_cache.encode(&message)?;
-        send_delivery(sender, frame, message.reliability, metrics).await?;
+        let lane = lanes.lane_of(&message);
+        send_delivery(lanes.sender, frame, message.reliability, lane, metrics).await?;
     }
     Ok(())
 }
@@ -143,10 +162,14 @@ async fn send_delivery(
     sender: &mut FrameSender,
     frame: Bytes,
     reliability: Reliability,
+    lane: usize,
     metrics: &RelayMetrics,
 ) -> Result<(), ClientError> {
     let frame_bytes = frame.len();
-    match sender.send(frame, delivery_reliability(reliability)).await {
+    match sender
+        .send_on_lane(frame, delivery_reliability(reliability), lane)
+        .await
+    {
         Ok(()) => Ok(()),
         Err(SendFrameError::Datagram(
             reason @ (SendDatagramError::TooLarge

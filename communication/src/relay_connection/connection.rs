@@ -3,7 +3,7 @@ use super::{
     RequestError, SendPublicationError, connect,
 };
 
-use crate::{ClientId, Delivery, TopicId};
+use crate::{ClientId, Delivery, PublishRejection, TopicId};
 
 pub struct RelayConnection {
     pub(super) client_id: Option<ClientId>,
@@ -48,6 +48,13 @@ impl RelayConnection {
 
     pub async fn publish(&mut self, topic_id: TopicId, payload: &[u8]) -> Result<(), RequestError> {
         self.sender.publish(topic_id, payload).await
+    }
+
+    pub async fn publish_batch(
+        &mut self,
+        publications: &[(TopicId, &[u8])],
+    ) -> Result<Vec<Result<(), PublishRejection>>, RequestError> {
+        self.sender.publish_batch(publications).await
     }
 
     pub async fn publish_unreliable(

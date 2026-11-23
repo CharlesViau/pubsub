@@ -34,6 +34,12 @@ impl QuicServerConfig {
                 return Err(QuicServerConfigError::DuplicateTopic(topic.topic_id));
             }
         }
+        if self.limits.reliable_lanes.get() > super::MAX_RELIABLE_LANES {
+            return Err(QuicServerConfigError::TooManyReliableLanes {
+                configured: self.limits.reliable_lanes.get(),
+                maximum: super::MAX_RELIABLE_LANES,
+            });
+        }
         if self.topics.len() > self.limits.max_topics.get() {
             return Err(QuicServerConfigError::TooManyTopics {
                 configured: self.topics.len(),

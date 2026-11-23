@@ -20,6 +20,7 @@ pub async fn observe_an_idle_delivery_loop() -> (bool, bool) {
             a_client_id(),
             a_delivery_cache(),
             capacity_for_one(),
+            std::num::NonZeroUsize::MIN,
         ));
         let finished = is_ready(delivery.as_mut()).await;
         let requested_batch = is_ready(inbox.receive()).await;
@@ -42,6 +43,7 @@ pub async fn deliver_across_reserved_and_idle_phases() -> (bool, Vec<Vec<u8>>) {
             a_client_id(),
             a_delivery_cache(),
             capacity_for_one(),
+            std::num::NonZeroUsize::MIN,
         ));
         dispatch(&mut broker, a_message());
         execute_next_request(delivery.as_mut(), &mut inbox, &mut broker).await;

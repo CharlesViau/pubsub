@@ -11,6 +11,7 @@ const DEFAULT_SERVICE_MAILBOX_CAPACITY: &str = "4096";
 const DEFAULT_KEEP_ALIVE_SECS: &str = "10";
 const DEFAULT_IDLE_TIMEOUT_SECS: &str = "30";
 const DEFAULT_LOG_LEVEL: &str = "info";
+const DEFAULT_RELIABLE_LANES: &str = "8";
 const DEFAULT_STATS_INTERVAL_SECS: &str = "60";
 const DEFAULT_TOPIC_CAPACITY: &str = "256";
 const DEFAULT_MAX_CONNECTIONS: &str = "1024";
@@ -150,8 +151,13 @@ fn pem_file(name: &'static str, help: &'static str) -> Arg {
         .help(help)
 }
 
-fn capacity_arguments() -> [Arg; 9] {
+fn capacity_arguments() -> [Arg; 10] {
     [
+        capacity(
+            "reliable-lanes",
+            DEFAULT_RELIABLE_LANES,
+            "Streams each client's reliable deliveries are spread over by topic. Order holds within a topic; 1 also keeps order across topics but lets one lost packet delay them all",
+        ),
         capacity(
             "service-mailbox-capacity",
             DEFAULT_SERVICE_MAILBOX_CAPACITY,

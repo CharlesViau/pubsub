@@ -19,14 +19,15 @@ pub enum SendFrameError {
 
 pub struct FrameSender {
     connection: Connection,
-    reliable_stream: Option<SendStream>,
+    /// One stream per lane, opened when the lane is first used.
+    reliable_streams: Vec<Option<SendStream>>,
 }
 
 impl FrameSender {
     pub(crate) fn new(connection: Connection) -> Self {
         Self {
             connection,
-            reliable_stream: None,
+            reliable_streams: Vec::new(),
         }
     }
 
@@ -35,8 +36,22 @@ impl FrameSender {
         frame: Bytes,
         reliability: Reliability,
     ) -> Result<(), SendFrameError> {
+        self.send_on_lane(frame, reliability, 0).await
+    }
+
+    /// Sends a frame, placing a reliable one on the stream of `lane`.
+    ///
+    /// Frames on the same lane arrive in the order they were sent. Frames on
+    /// different lanes travel on different streams, so a packet lost on one
+    /// lane does not delay the others. Unreliable frames ignore the lane.
+    pub async fn send_on_lane(
+        &mut self,
+        frame: Bytes,
+        reliability: Reliability,
+        lane: usize,
+    ) -> Result<(), SendFrameError> {
         match reliability {
-            Reliability::Reliable => self.send_reliably(frame).await,
+            Reliability::Reliable => self.send_reliably(frame, lane).await,
             Reliability::Unreliable => {
                 self.connection.send_datagram(frame)?;
                 Ok(())
@@ -44,14 +59,16 @@ impl FrameSender {
         }
     }
 
-    async fn send_reliably(&mut self, frame: Bytes) -> Result<(), SendFrameError> {
-        if self.reliable_stream.is_none() {
-            self.reliable_stream = Some(self.connection.open_uni().await?);
+    async fn send_reliably(&mut self, frame: Bytes, lane: usize) -> Result<(), SendFrameError> {
+        if self.reliable_streams.len() <= lane {
+            self.reliable_streams.resize_with(lane + 1, || None);
         }
-        let stream = self
-            .reliable_stream
+        if self.reliable_streams[lane].is_none() {
+            self.reliable_streams[lane] = Some(self.connection.open_uni().await?);
+        }
+        let stream = self.reliable_streams[lane]
             .as_mut()
-            .expect("the reliable stream is open");
+            .expect("the lane's stream is open");
         ReliableWriteGuard::write_frame(&self.connection, stream, frame).await?;
         Ok(())
     }

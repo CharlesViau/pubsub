@@ -16,6 +16,9 @@ pub use error::QuicServerConfigError;
 
 pub const DEFAULT_DELIVERY_BATCH_SIZE: usize = 16;
 pub const DEFAULT_MAX_TOPICS: usize = 65_536;
+/// Clients accept a limited number of incoming streams (100 with the SDK's
+/// default transport settings), so the lanes must stay well below that.
+pub const MAX_RELIABLE_LANES: usize = 64;
 
 /// Limits that protect the relay from its own clients.
 #[derive(Debug, Clone, Copy)]
@@ -29,6 +32,13 @@ pub struct RelayLimits {
     /// Publications each player connection may submit. `None` is unlimited.
     /// Services are never limited.
     pub player_publish_rate: Option<PublishRateLimit>,
+    /// Streams over which each client's reliable deliveries are spread, by
+    /// topic. With one lane every reliable delivery to a client is totally
+    /// ordered, and a single lost packet delays all of its topics. With
+    /// several, deliveries stay ordered within a topic but a loss only delays
+    /// the topics sharing that lane; order across topics is then no longer
+    /// guaranteed.
+    pub reliable_lanes: NonZeroUsize,
 }
 
 impl Default for RelayLimits {
@@ -38,6 +48,7 @@ impl Default for RelayLimits {
                 .expect("the default topic limit is positive"),
             service_mailbox_capacity: None,
             player_publish_rate: None,
+            reliable_lanes: NonZeroUsize::MIN,
         }
     }
 }

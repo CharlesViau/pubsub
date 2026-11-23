@@ -1,6 +1,7 @@
 mod error;
 mod guard;
 mod operations;
+mod pipeline;
 
 pub use error::RequestExchangeError;
 

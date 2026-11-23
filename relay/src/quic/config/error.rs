@@ -13,6 +13,8 @@ pub enum QuicServerConfigError {
     ReservedTopic(TopicId),
     #[error("{configured} topics are configured, but the topic limit is {maximum}")]
     TooManyTopics { configured: usize, maximum: usize },
+    #[error("{configured} reliable lanes are configured, but clients accept at most {maximum}")]
+    TooManyReliableLanes { configured: usize, maximum: usize },
     #[error("the keep-alive interval must be positive")]
     InvalidKeepAliveInterval,
     #[error("the idle timeout must be positive and representable in QUIC")]

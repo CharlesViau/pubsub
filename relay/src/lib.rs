@@ -7,9 +7,9 @@ pub(crate) mod request_handler;
 pub use communication::quic::RequestTimeouts;
 pub use metrics::{RelayMetrics, RelayMetricsSnapshot};
 pub use quic::{
-    ConnectionLimits, DEFAULT_DELIVERY_BATCH_SIZE, DEFAULT_MAX_TOPICS, PublishRateLimit,
-    QuicServer, QuicServerConfig, QuicServerConfigError, QuicServerError, QuicTrafficObserver,
-    QuicTrafficSnapshot, RelayLimits, TopicConfig,
+    ConnectionLimits, DEFAULT_DELIVERY_BATCH_SIZE, DEFAULT_MAX_TOPICS, MAX_RELIABLE_LANES,
+    PublishRateLimit, QuicServer, QuicServerConfig, QuicServerConfigError, QuicServerError,
+    QuicTrafficObserver, QuicTrafficSnapshot, RelayLimits, TopicConfig,
 };
 
 #[cfg(test)]

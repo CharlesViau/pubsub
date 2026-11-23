@@ -350,6 +350,9 @@ fn inconsistent_liveness_and_reserved_topics_are_rejected() {
         server_arguments()
             .with_option("--log-level", "loud")
             .parse(),
+        server_arguments()
+            .with_option("--reliable-lanes", "65")
+            .parse(),
     ];
 
     assert!(results.iter().all(Result::is_err));

@@ -31,6 +31,7 @@ pub(super) struct ClientAcceptor {
     client_mailbox_capacity: usize,
     service_mailbox_capacity: usize,
     player_publish_rate: Option<PublishRateLimit>,
+    reliable_lanes: NonZeroUsize,
     delivery_batch_size: NonZeroUsize,
     request_timeouts: RequestTimeouts,
     authentication: Option<Arc<dyn AuthenticationGateway>>,
@@ -49,6 +50,7 @@ impl ClientAcceptor {
             client_mailbox_capacity: config.client_mailbox_capacity.get(),
             service_mailbox_capacity: config.service_mailbox_capacity(),
             player_publish_rate: config.limits.player_publish_rate,
+            reliable_lanes: config.limits.reliable_lanes,
             delivery_batch_size: config.delivery_batch_size,
             request_timeouts: config.request_timeouts,
             authentication: config.authentication.clone(),
@@ -223,6 +225,7 @@ impl ClientAcceptor {
             client_id,
             self.delivery_cache.clone(),
             self.delivery_batch_size,
+            self.reliable_lanes,
         );
         let serving = async {
             let (received, sent, published) = tokio::join!(

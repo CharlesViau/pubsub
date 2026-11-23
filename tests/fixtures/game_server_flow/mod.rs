@@ -28,6 +28,7 @@ pub const ISSUER: &str = "https://identity.example.test/realms/game";
 pub const A_LONG_LIFETIME: Duration = Duration::from_secs(600);
 const SERVER_NAME: &str = "localhost";
 const CAPACITY: NonZeroUsize = NonZeroUsize::new(64).unwrap();
+const MAILBOX_CAPACITY: NonZeroUsize = NonZeroUsize::new(1024).unwrap();
 const MAX_CONNECTIONS: NonZeroUsize = NonZeroUsize::new(16).unwrap();
 const OPERATION_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -81,6 +82,11 @@ impl RelayBuilder {
         self
     }
 
+    pub fn with_reliable_lanes(mut self, lanes: usize) -> Self {
+        self.limits.reliable_lanes = NonZeroUsize::new(lanes).unwrap();
+        self
+    }
+
     pub fn with_liveness(mut self, keep_alive: Option<Duration>, idle_timeout: Duration) -> Self {
         self.connection_limits.keep_alive_interval = keep_alive;
         self.connection_limits.idle_timeout = Some(idle_timeout);
@@ -94,7 +100,7 @@ impl RelayBuilder {
         let config = QuicServerConfig {
             authentication: Some(Arc::new(TokenGateway)),
             command_capacity: CAPACITY,
-            client_mailbox_capacity: CAPACITY,
+            client_mailbox_capacity: MAILBOX_CAPACITY,
             max_connections: MAX_CONNECTIONS,
             encoded_delivery_capacity: CAPACITY,
             delivery_batch_size: CAPACITY,
@@ -140,6 +146,16 @@ impl Relay {
     /// Connects a game server, which the relay recognises by its certificate.
     pub async fn service(&self) -> RelayConnection {
         self.connect(self.service_config.clone(), None).await
+    }
+
+    /// Connects a game server that lets the relay open only `streams`
+    /// delivery streams towards it.
+    pub async fn service_accepting_streams(&self, streams: u32) -> RelayConnection {
+        let mut transport = quic::TransportConfig::default();
+        transport.max_concurrent_uni_streams(streams.into());
+        let mut tls = self.service_config.clone();
+        tls.transport_config(Arc::new(transport));
+        self.connect(tls, None).await
     }
 
     /// Connects a game client holding a long-lived token for `subject`.

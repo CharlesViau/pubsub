@@ -46,18 +46,36 @@ impl FrameReader {
     }
 
     pub(crate) async fn read(&mut self) -> Result<Option<&[u8]>, ReadFrameError> {
+        if self.ready().await? {
+            Ok(Some(self.frame()))
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Reads until the next frame is complete, discarding the previous one.
+    /// Returns `false` when the stream ended between frames.
+    ///
+    /// Progress is kept in the reader, so the returned future may be dropped
+    /// and the call repeated without losing bytes.
+    pub(crate) async fn ready(&mut self) -> Result<bool, ReadFrameError> {
         self.reset_completed_frame();
 
         loop {
             if !self.fill_buffer().await? {
-                return Ok(None);
+                return Ok(false);
             }
             if matches!(self.phase, ReadPhase::Body) {
                 self.phase = ReadPhase::Complete;
-                return Ok(Some(&self.buffer));
+                return Ok(true);
             }
             self.prepare_next_read()?;
         }
+    }
+
+    /// The frame completed by the last successful [`Self::ready`].
+    pub(crate) fn frame(&self) -> &[u8] {
+        &self.buffer
     }
 
     fn reset_completed_frame(&mut self) {
