@@ -3,7 +3,6 @@ use crate::RequestTimeouts;
 use crate::quic::ClientError;
 use crate::quic::authentication::{ConnectionAdmission, PlayerAdmission, authenticate_connection};
 use crate::quic::client_connection::QuicClientConnection;
-use crate::quic::delivery_encoding_cache::DeliveryEncodingCache;
 use crate::quic::support_tests::fixtures::{
     ConnectionPair, a_client_id, a_connection_pair, a_topic_id, capacity_for_one, capacity_for_two,
     complete, is_ready,
@@ -96,24 +95,18 @@ async fn expire_while_waiting_for_capacity(
     (waited, complete(registration).await.unwrap_err())
 }
 
+/// An acceptor with room for two of everything and no authentication.
+/// Built from a configuration so that new acceptor settings need no change here.
 pub(super) fn a_client_acceptor(broker_handle: BrokerHandle) -> ClientAcceptor {
-    ClientAcceptor {
+    ClientAcceptor::new(
         broker_handle,
-        delivery_cache: Arc::new(DeliveryEncodingCache::new(
-            communication::MessageLimits::default(),
-            capacity_for_two(),
-        )),
-        message_limits: communication::MessageLimits::default(),
-        client_mailbox_capacity: capacity_for_two().get(),
-        service_mailbox_capacity: capacity_for_two().get(),
-        player_publish_rate: None,
-        reliable_lanes: std::num::NonZeroUsize::MIN,
-        max_pending_connections: None,
-        metrics: Default::default(),
-        delivery_batch_size: capacity_for_two(),
-        request_timeouts: RequestTimeouts::default(),
-        authentication: None,
-    }
+        &crate::QuicServerConfig {
+            client_mailbox_capacity: capacity_for_two(),
+            delivery_batch_size: capacity_for_two(),
+            encoded_delivery_capacity: capacity_for_two(),
+            ..Default::default()
+        },
+    )
 }
 
 fn an_authentication_request() -> Vec<u8> {

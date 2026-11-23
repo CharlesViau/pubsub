@@ -18,6 +18,10 @@ use crate::domain::topic_management_error::TopicManagementError;
 use crate::domain::topic_registry::TopicRegistry;
 use crate::domain::topic_registry::error::{PublishError, TopicLookupError};
 
+mod direct_messages;
+mod presence;
+mod runtime_topics;
+
 const DEFAULT_DYNAMIC_TOPIC_CAPACITY: usize = 256;
 
 /// Rules the host applies to topics that clients manage at runtime.
@@ -62,86 +66,10 @@ impl Broker {
         }
     }
 
-    /// Publishes player connections and disconnections on `topic_id`.
-    ///
-    /// A client that subscribes to the topic first receives one connected
-    /// notice for every player that is already connected.
-    pub fn enable_presence(&mut self, topic_id: TopicId, encoder: Box<dyn PresenceEncoder>) {
-        self.topics.register_topic(topic_id, usize::MAX);
-        self.presence = Some(Presence { topic_id, encoder });
-    }
-
-    fn presence_topic(&self) -> Option<TopicId> {
-        self.presence.as_ref().map(|presence| presence.topic_id)
-    }
-
     fn is_reserved(&self, topic_id: TopicId) -> bool {
         self.settings
             .first_reserved_topic
             .is_some_and(|first| topic_id.0 >= first.0)
-    }
-
-    fn encode_presence(&self, notice: PresenceNotice<'_>) -> Option<Message> {
-        let presence = self.presence.as_ref()?;
-        Some(Message {
-            topic_id: presence.topic_id,
-            sender: None,
-            wire_frame: Default::default(),
-            reliability: Reliability::Reliable,
-            payload: presence.encoder.encode(notice)?,
-        })
-    }
-
-    fn announce(&mut self, message: Option<Message>) {
-        let Some(message) = message else {
-            return;
-        };
-        let topic_id = message.topic_id;
-        if self.topics.publish(message).is_ok() {
-            while let Ok(Some(_)) = self.dispatch_next_topic_message(topic_id) {}
-        }
-    }
-
-    fn announce_connected(&mut self, client_id: ClientId) {
-        let message = self
-            .clients
-            .authenticated_identity(client_id)
-            .and_then(|identity| {
-                self.encode_presence(PresenceNotice::Connected {
-                    client_id,
-                    identity,
-                })
-            });
-        self.announce(message);
-    }
-
-    fn send_presence_snapshot(&mut self, subscriber_id: ClientId) {
-        let notices: Vec<Message> = self
-            .clients
-            .authenticated_clients()
-            .filter_map(|(client_id, identity)| {
-                self.encode_presence(PresenceNotice::Connected {
-                    client_id,
-                    identity,
-                })
-            })
-            .collect();
-        for notice in notices {
-            match self
-                .clients
-                .queue_message_for_client(subscriber_id, &Arc::new(notice))
-            {
-                Ok(()) => {}
-                Err(QueueMessageError::MailboxFull(_)) => {
-                    self.disconnect_with_reason(
-                        subscriber_id,
-                        ClientDisconnectReason::ResynchronizationRequired,
-                    );
-                    return;
-                }
-                Err(QueueMessageError::ClientNotConnected(_)) => return,
-            }
-        }
     }
 
     pub fn register_client(&mut self, client: Client) -> bool {
@@ -260,93 +188,6 @@ impl Broker {
         }
         message.sender = Some(client_id);
         self.publish(message).map_err(Into::into)
-    }
-
-    /// Queues a message for one connected client without going through a topic.
-    ///
-    /// Only services may address clients directly. A reliable message that
-    /// does not fit the recipient's mailbox disconnects the recipient, exactly
-    /// as a reliable topic message would.
-    pub fn request_send_to_client(
-        &mut self,
-        requester_id: ClientId,
-        client_id: ClientId,
-        mut message: Message,
-    ) -> Result<(), RequestPublishError> {
-        if let Err(error) = self
-            .clients
-            .authorize_publication_permission_request(requester_id)
-        {
-            return Err(RequestPublishError::from_permission_error(error, message));
-        }
-        let Some(direct_topic) = self.settings.direct_topic else {
-            return Err(RequestPublishError::Unauthorized {
-                client_id: requester_id,
-                message,
-            });
-        };
-        if self.clients.ensure_connected(client_id).is_err() {
-            return Err(RequestPublishError::ClientNotConnected { client_id, message });
-        }
-        message.topic_id = direct_topic;
-        message.sender = Some(requester_id);
-        let reliability = message.reliability;
-        let queued = self
-            .clients
-            .queue_message_for_client(client_id, &Arc::new(message));
-        if matches!(queued, Err(QueueMessageError::MailboxFull(_)))
-            && reliability == Reliability::Reliable
-        {
-            self.disconnect_with_reason(
-                client_id,
-                ClientDisconnectReason::ResynchronizationRequired,
-            );
-        }
-        Ok(())
-    }
-
-    /// Registers a topic at runtime. Returns whether the topic was new.
-    pub fn request_create_topic(
-        &mut self,
-        requester_id: ClientId,
-        topic_id: TopicId,
-    ) -> Result<bool, TopicManagementError> {
-        self.clients
-            .authorize_publication_permission_request(requester_id)?;
-        if self.is_reserved(topic_id) {
-            return Err(TopicManagementError::Reserved(topic_id));
-        }
-        if self.topics.ensure_registered(topic_id).is_ok() {
-            return Ok(false);
-        }
-        if self.topics.len() >= self.settings.max_topics {
-            return Err(TopicManagementError::TopicLimitReached);
-        }
-        self.topics
-            .register_topic(topic_id, self.settings.dynamic_topic_capacity);
-        Ok(true)
-    }
-
-    /// Removes a topic together with its subscriptions and publication grants.
-    pub fn request_remove_topic(
-        &mut self,
-        requester_id: ClientId,
-        topic_id: TopicId,
-    ) -> Result<(), TopicManagementError> {
-        self.clients
-            .authorize_publication_permission_request(requester_id)?;
-        if self.is_reserved(topic_id) {
-            return Err(TopicManagementError::Reserved(topic_id));
-        }
-        let subscriber_ids = self
-            .topics
-            .remove_topic(topic_id)
-            .ok_or(TopicManagementError::TopicNotRegistered(topic_id))?;
-        for client_id in subscriber_ids {
-            self.clients.remove_subscription(client_id, topic_id);
-        }
-        self.clients.revoke_publication_for_all(topic_id);
-        Ok(())
     }
 
     pub fn request_grant_publication(

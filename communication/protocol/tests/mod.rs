@@ -5,6 +5,7 @@ mod decode;
 mod encode;
 mod fixtures;
 mod framing;
+mod hostile_input;
 mod publication_permissions;
 mod quantization;
 mod runtime_operations;

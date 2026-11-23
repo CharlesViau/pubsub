@@ -19,6 +19,13 @@ pub struct Message {
     pub payload: Vec<u8>,
     /// The message as its host sends it on the wire, filled in the first time
     /// it is delivered so that every other recipient reuses the same bytes.
+    ///
+    /// SPEED OVER PURITY: a domain message should not know that it is ever
+    /// encoded. Keeping the bytes here anyway lets a message fanned out to
+    /// thousands of recipients be encoded once and shared with no lookup
+    /// table and no lock. The clean alternative, a cache in the relay keyed
+    /// by message, put one mutex on the path of every delivery to every
+    /// client. The broker itself never reads this field.
     pub wire_frame: WireFrame,
 }
 

@@ -1,12 +1,13 @@
-use ::relay::{ConnectionLimits, DEFAULT_DELIVERY_BATCH_SIZE, DEFAULT_MAX_TOPICS, RequestTimeouts};
+use ::relay::{
+    ConnectionLimits, DEFAULT_DELIVERY_BATCH_SIZE, DEFAULT_MAX_TOPICS, QuicServerConfig,
+    RequestTimeouts,
+};
 use clap::{Arg, ArgAction, Command, value_parser};
 use std::net::SocketAddr;
 use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 use std::path::PathBuf;
 
 const DEFAULT_BIND_ADDRESS: &str = "127.0.0.1:5000";
-const DEFAULT_COMMAND_CAPACITY: &str = "256";
-const DEFAULT_MAILBOX_CAPACITY: &str = "256";
 const DEFAULT_SERVICE_MAILBOX_CAPACITY: &str = "4096";
 const DEFAULT_KEEP_ALIVE_SECS: &str = "10";
 const DEFAULT_IDLE_TIMEOUT_SECS: &str = "30";
@@ -15,8 +16,6 @@ const DEFAULT_RELIABLE_LANES: &str = "8";
 const DEFAULT_MAX_PENDING_CONNECTIONS: &str = "256";
 const DEFAULT_STATS_INTERVAL_SECS: &str = "60";
 const DEFAULT_TOPIC_CAPACITY: &str = "256";
-const DEFAULT_MAX_CONNECTIONS: &str = "1024";
-const DEFAULT_DELIVERY_CACHE_CAPACITY: &str = "1024";
 const DEFAULT_SHUTDOWN_TIMEOUT_SECS: &str = "10";
 
 pub(super) fn server_command() -> Command {
@@ -153,6 +152,8 @@ fn pem_file(name: &'static str, help: &'static str) -> Arg {
 }
 
 fn capacity_arguments() -> [Arg; 11] {
+    // Defaults come from the relay itself, so the two cannot drift apart.
+    let defaults = QuicServerConfig::default();
     [
         capacity(
             "max-pending-connections",
@@ -176,12 +177,12 @@ fn capacity_arguments() -> [Arg; 11] {
         ),
         capacity(
             "command-capacity",
-            DEFAULT_COMMAND_CAPACITY,
+            defaults.command_capacity.to_string(),
             "Pending broker commands",
         ),
         capacity(
             "mailbox-capacity",
-            DEFAULT_MAILBOX_CAPACITY,
+            defaults.client_mailbox_capacity.to_string(),
             "Pending messages per client",
         ),
         capacity(
@@ -191,12 +192,12 @@ fn capacity_arguments() -> [Arg; 11] {
         ),
         capacity(
             "max-connections",
-            DEFAULT_MAX_CONNECTIONS,
+            defaults.max_connections.to_string(),
             "Concurrent connections, including handshakes",
         ),
         capacity(
             "delivery-cache-capacity",
-            DEFAULT_DELIVERY_CACHE_CAPACITY,
+            defaults.encoded_delivery_capacity.to_string(),
             "Ignored: each message now carries its own encoded frame. Kept so existing commands keep working",
         ),
         capacity(
