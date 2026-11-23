@@ -2,7 +2,8 @@ use super::BrokerRequestError;
 use crate::application::publication_permissions::PermissionSubmissionError;
 use crate::application::publisher::PublishSubmissionError;
 use crate::application::subscriptions::SubscriptionSubmissionError;
-use crate::commands::{Publish, RequestPublish};
+use crate::application::topics::TopicSubmissionError;
+use crate::commands::{Publish, RequestPublish, RequestSendToClient};
 use tokio::sync::mpsc::error::TrySendError;
 
 pub(super) fn publish_submission_error(
@@ -30,6 +31,34 @@ pub(super) fn request_publish_submission_error(
             PublishSubmissionError::BrokerClosed(command.message)
         }
         BrokerRequestError::OutcomeUnknown => PublishSubmissionError::OutcomeUnknown,
+    }
+}
+
+pub(super) fn direct_message_submission_error(
+    error: BrokerRequestError<TrySendError<RequestSendToClient>>,
+) -> PublishSubmissionError {
+    match error {
+        BrokerRequestError::NotAdmitted(TrySendError::Full(command)) => {
+            PublishSubmissionError::CommandQueueFull(command.message)
+        }
+        BrokerRequestError::NotAdmitted(TrySendError::Closed(command)) => {
+            PublishSubmissionError::BrokerClosed(command.message)
+        }
+        BrokerRequestError::OutcomeUnknown => PublishSubmissionError::OutcomeUnknown,
+    }
+}
+
+pub(super) fn topic_submission_error<C>(
+    error: BrokerRequestError<TrySendError<C>>,
+) -> TopicSubmissionError {
+    match error {
+        BrokerRequestError::NotAdmitted(TrySendError::Full(_)) => {
+            TopicSubmissionError::CommandQueueFull
+        }
+        BrokerRequestError::NotAdmitted(TrySendError::Closed(_)) => {
+            TopicSubmissionError::BrokerClosed
+        }
+        BrokerRequestError::OutcomeUnknown => TopicSubmissionError::OutcomeUnknown,
     }
 }
 

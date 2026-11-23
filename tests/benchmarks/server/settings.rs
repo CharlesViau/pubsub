@@ -17,7 +17,6 @@ pub(crate) struct Settings {
 impl Settings {
     pub fn broker_config(&self) -> QuicServerConfig {
         QuicServerConfig {
-            limits: Default::default(),
             authentication: None,
             delivery_batch_size: self.delivery_batch_size,
             connection_limits: Default::default(),
@@ -34,6 +33,7 @@ impl Settings {
                     max_pending_messages: NonZeroUsize::MIN,
                 })
                 .collect(),
+            ..Default::default()
         }
     }
 }

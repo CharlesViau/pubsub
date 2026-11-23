@@ -1,20 +1,14 @@
 use crate::request_handler::HandleRequestError;
-use broker::{BrokerRequestError, TopicManagementError};
+use broker::{TopicManagementError, TopicSubmissionError};
 use communication::TopicRejection;
-use tokio::sync::mpsc::error::TrySendError;
 
-pub(super) fn response<Output, C>(
-    submission: Result<Result<Output, TopicManagementError>, BrokerRequestError<TrySendError<C>>>,
+pub(super) fn response<Output>(
+    result: Result<Result<Output, TopicManagementError>, TopicSubmissionError>,
 ) -> Result<Result<(), TopicRejection>, HandleRequestError> {
-    match submission {
+    match result {
         Ok(result) => Ok(result.map(|_| ()).map_err(rejection)),
-        Err(BrokerRequestError::NotAdmitted(TrySendError::Full(_))) => {
-            Ok(Err(TopicRejection::BrokerBusy))
-        }
-        Err(BrokerRequestError::NotAdmitted(TrySendError::Closed(_))) => {
-            Err(HandleRequestError::BrokerClosed)
-        }
-        Err(BrokerRequestError::OutcomeUnknown) => Err(HandleRequestError::ReplyLost),
+        Err(TopicSubmissionError::CommandQueueFull) => Ok(Err(TopicRejection::BrokerBusy)),
+        Err(error) => Err(error.into()),
     }
 }
 

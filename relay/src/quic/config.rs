@@ -16,6 +16,8 @@ pub use error::QuicServerConfigError;
 
 pub const DEFAULT_DELIVERY_BATCH_SIZE: usize = 16;
 pub const DEFAULT_MAX_TOPICS: usize = 65_536;
+const DEFAULT_QUEUE_CAPACITY: usize = 256;
+const DEFAULT_MAX_CONNECTIONS: usize = 1024;
 /// Clients accept a limited number of incoming streams (100 with the SDK's
 /// default transport settings), so the lanes must stay well below that.
 pub const MAX_RELIABLE_LANES: usize = 64;
@@ -77,6 +79,28 @@ pub struct QuicServerConfig {
     pub message_limits: MessageLimits,
     pub limits: RelayLimits,
     pub topics: Vec<TopicConfig>,
+}
+
+impl Default for QuicServerConfig {
+    /// The capacities the server binary uses when none are given, with no
+    /// authentication and no startup topics. Starting from this and
+    /// overriding what matters keeps callers unaffected by new settings.
+    fn default() -> Self {
+        let capacity = |value| NonZeroUsize::new(value).expect("default capacities are positive");
+        Self {
+            authentication: None,
+            command_capacity: capacity(DEFAULT_QUEUE_CAPACITY),
+            client_mailbox_capacity: capacity(DEFAULT_QUEUE_CAPACITY),
+            max_connections: capacity(DEFAULT_MAX_CONNECTIONS),
+            encoded_delivery_capacity: capacity(DEFAULT_MAX_CONNECTIONS),
+            delivery_batch_size: capacity(DEFAULT_DELIVERY_BATCH_SIZE),
+            connection_limits: ConnectionLimits::default(),
+            request_timeouts: RequestTimeouts::default(),
+            message_limits: MessageLimits::default(),
+            limits: RelayLimits::default(),
+            topics: Vec::new(),
+        }
+    }
 }
 
 pub struct TopicConfig {

@@ -64,7 +64,6 @@ fn a_topic_id() -> TopicId {
 
 fn a_server_config() -> QuicServerConfig {
     QuicServerConfig {
-        limits: Default::default(),
         authentication: None,
         command_capacity: NonZeroUsize::new(COMMAND_CAPACITY).unwrap(),
         client_mailbox_capacity: NonZeroUsize::new(TOPIC_CAPACITY).unwrap(),
@@ -78,6 +77,7 @@ fn a_server_config() -> QuicServerConfig {
             topic_id: a_topic_id(),
             max_pending_messages: NonZeroUsize::new(TOPIC_CAPACITY).unwrap(),
         }],
+        ..Default::default()
     }
 }
 

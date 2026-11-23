@@ -26,12 +26,10 @@ fn a_reliable_message_encodes_as_an_unsolicited_delivery() {
         DecodedFrame {
             frame: Frame {
                 request_id: RequestId::UNSOLICITED,
-                packet: Packet::Delivery(Delivery {
-                    topic_id: TopicId(another_topic_id().0),
-                    sender: protocol::ClientId::RELAY,
-                    reliability: Reliability::Reliable,
-                    payload: an_opaque_payload(),
-                }),
+                packet: Packet::Delivery(Delivery::new(
+                    TopicId(another_topic_id().0),
+                    an_opaque_payload()
+                )),
             },
             consumed: output.len(),
         }
@@ -54,12 +52,10 @@ fn an_unreliable_message_keeps_its_reliability_on_the_wire() {
         DecodedFrame {
             frame: Frame {
                 request_id: RequestId::UNSOLICITED,
-                packet: Packet::Delivery(Delivery {
-                    topic_id: TopicId(a_topic_id().0),
-                    sender: protocol::ClientId::RELAY,
-                    reliability: Reliability::Unreliable,
-                    payload: a_payload(),
-                }),
+                packet: Packet::Delivery(
+                    Delivery::new(TopicId(a_topic_id().0), a_payload())
+                        .with_reliability(Reliability::Unreliable)
+                ),
             },
             consumed: output.len(),
         }
@@ -82,12 +78,7 @@ fn a_delivery_is_appended_without_replacing_existing_output() {
         DecodedFrame {
             frame: Frame {
                 request_id: RequestId::UNSOLICITED,
-                packet: Packet::Delivery(Delivery {
-                    topic_id: TopicId(a_topic_id().0),
-                    sender: protocol::ClientId::RELAY,
-                    reliability: Reliability::Reliable,
-                    payload: a_payload(),
-                }),
+                packet: Packet::Delivery(Delivery::new(TopicId(a_topic_id().0), a_payload())),
             },
             consumed: output.len() - original_length,
         }
@@ -122,12 +113,10 @@ fn an_oversized_delivery_preserves_output_and_can_retry_the_same_shared_message(
         DecodedFrame {
             frame: Frame {
                 request_id: RequestId::UNSOLICITED,
-                packet: Packet::Delivery(Delivery {
-                    topic_id: TopicId(a_topic_id().0),
-                    sender: protocol::ClientId::RELAY,
-                    reliability: Reliability::Reliable,
-                    payload: an_opaque_payload(),
-                }),
+                packet: Packet::Delivery(Delivery::new(
+                    TopicId(a_topic_id().0),
+                    an_opaque_payload()
+                )),
             },
             consumed: output.len() - original_length,
         }

@@ -35,6 +35,11 @@ name = "quic_load"
 path = "tests/benchmarks/quic_load.rs"
 harness = false
 
+[[bench]]
+name = "player_load"
+path = "tests/benchmarks/player_load.rs"
+harness = false
+
 [[test]]
 name = "quic_load_checks"
 path = "tests/benchmarks/checks.rs"

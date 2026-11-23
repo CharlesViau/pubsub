@@ -7,84 +7,10 @@ use crate::fixtures::client_protocol::{a_client_protocol, encoded_frame};
 use crate::fixtures::server_protocol::a_server_protocol;
 use crate::fixtures::*;
 use protocol::{
-    AuthenticationRequest, ClientId, ConnectedClient, DecodeError, Delivery, DirectMessage,
-    DisconnectReason, Frame, FrameCodec, Packet, PresenceEvent, ProtocolError, PublishRejection,
-    Reliability, ReplyKind, ReplyOutcome, RequestId, ServerProtocol, ServerProtocolError, TopicId,
-    TopicRejection,
+    AuthenticationRequest, ClientId, DecodeError, DirectMessage, Frame, FrameCodec, Packet,
+    PresenceEvent, ProtocolError, Reliability, ReplyKind, ReplyOutcome, RequestId, ServerProtocol,
+    ServerProtocolError, TopicId, TopicRejection,
 };
-
-const A_DIRECT_PAYLOAD: &[u8] = b"hi";
-
-fn runtime_operation_wire_cases() -> [(Frame<'static>, Vec<u8>); 9] {
-    let request = |packet| Frame {
-        request_id: RequestId(1),
-        packet,
-    };
-    [
-        (
-            request(Packet::CreateTopic(TopicId(300))),
-            vec![0, 5, 9, 1, 26, 172, 2],
-        ),
-        (request(Packet::TopicCreated), vec![0, 3, 9, 1, 27]),
-        (
-            request(Packet::CreateTopicRejected(TopicRejection::Reserved)),
-            vec![0, 4, 9, 1, 28, 3],
-        ),
-        (
-            request(Packet::RemoveTopic(TopicId(300))),
-            vec![0, 5, 9, 1, 29, 172, 2],
-        ),
-        (request(Packet::TopicRemoved), vec![0, 3, 9, 1, 30]),
-        (
-            request(Packet::RemoveTopicRejected(
-                TopicRejection::TopicNotRegistered,
-            )),
-            vec![0, 4, 9, 1, 31, 5],
-        ),
-        (
-            request(Packet::SendToClient(DirectMessage {
-                client_id: ClientId(42),
-                reliability: Reliability::Reliable,
-                payload: A_DIRECT_PAYLOAD,
-            })),
-            vec![0, 8, 9, 1, 25, 42, 0, 2, b'h', b'i'],
-        ),
-        (
-            request(Packet::PublishRejected(PublishRejection::RateLimited)),
-            vec![0, 4, 9, 1, 2, 5],
-        ),
-        (
-            Frame::delivery(Delivery {
-                topic_id: TopicId(1),
-                sender: ClientId(300),
-                reliability: Reliability::Reliable,
-                payload: A_DIRECT_PAYLOAD,
-            }),
-            vec![0, 10, 9, 0, 9, 1, 172, 2, 0, 2, b'h', b'i'],
-        ),
-    ]
-}
-
-fn presence_wire_cases() -> [(PresenceEvent<'static>, Vec<u8>); 2] {
-    [
-        (
-            PresenceEvent::Connected(ConnectedClient {
-                client_id: ClientId(42),
-                issuer: "iss",
-                subject: "sub",
-                expires_at_unix_seconds: 300,
-            }),
-            vec![0, 42, 3, b'i', b's', b's', 3, b's', b'u', b'b', 172, 2],
-        ),
-        (
-            PresenceEvent::Disconnected {
-                client_id: ClientId(42),
-                reason: DisconnectReason::ResynchronizationRequired,
-            },
-            vec![1, 42, 1],
-        ),
-    ]
-}
 
 #[test]
 fn runtime_operation_packets_match_independent_wire_bytes() {

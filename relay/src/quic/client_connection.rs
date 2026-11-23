@@ -1,6 +1,6 @@
 use super::ClientError;
 use super::delivery_encoding_cache::DeliveryEncodingCache;
-use crate::metrics::{RelayMetrics, count};
+use crate::metrics::RelayMetrics;
 use crate::reliability::delivery_reliability;
 use broker::commands::NextDeliveryBatch;
 use broker::{
@@ -95,7 +95,7 @@ impl ClientConnection for QuicClientConnection {
                 self.connection.close(1_u32.into(), b"client disconnected");
             }
             ClientDisconnectReason::ResynchronizationRequired => {
-                count(&self.metrics.slow_clients_disconnected);
+                self.metrics.slow_client_disconnected();
                 tracing::debug!("a reliable message overflowed a client mailbox; disconnecting it");
                 self.connection
                     .close_with_reason(CloseReason::ResynchronizationRequired);
@@ -176,7 +176,7 @@ async fn send_delivery(
             | SendDatagramError::UnsupportedByPeer
             | SendDatagramError::Disabled),
         )) => {
-            count(&metrics.unreliable_deliveries_dropped);
+            metrics.unreliable_delivery_dropped();
             tracing::trace!(frame_bytes, %reason, "dropped an unreliable delivery");
             Ok(())
         }

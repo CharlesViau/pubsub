@@ -1,4 +1,7 @@
-use broker::{PermissionSubmissionError, PublishSubmissionError, SubscriptionSubmissionError};
+use broker::{
+    PermissionSubmissionError, PublishSubmissionError, SubscriptionSubmissionError,
+    TopicSubmissionError,
+};
 use communication::{MessageDecodeError, MessageEncodeError, RequestProcessingError};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -49,6 +52,16 @@ impl From<SubscriptionSubmissionError> for HandleRequestError {
             SubscriptionSubmissionError::CommandQueueFull => Self::CommandQueueFull,
             SubscriptionSubmissionError::BrokerClosed => Self::BrokerClosed,
             SubscriptionSubmissionError::OutcomeUnknown => Self::ReplyLost,
+        }
+    }
+}
+
+impl From<TopicSubmissionError> for HandleRequestError {
+    fn from(error: TopicSubmissionError) -> Self {
+        match error {
+            TopicSubmissionError::CommandQueueFull => Self::CommandQueueFull,
+            TopicSubmissionError::BrokerClosed => Self::BrokerClosed,
+            TopicSubmissionError::OutcomeUnknown => Self::ReplyLost,
         }
     }
 }

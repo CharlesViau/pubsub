@@ -4,7 +4,7 @@ use super::client_connection::QuicClientConnection;
 use super::config::QuicServerConfig;
 use super::delivery_encoding_cache::DeliveryEncodingCache;
 use super::{ClientError, requests};
-use crate::metrics::{RelayMetrics, count};
+use crate::metrics::RelayMetrics;
 use crate::request_handler::{BrokerRequestHandler, PublishRateLimit, SessionRefresher};
 use authentication::{AuthenticatedIdentity, AuthenticationGateway};
 use broker::commands::{ConnectClient, Disconnect};
@@ -84,7 +84,7 @@ impl ClientAcceptor {
         {
             Ok(admission) => admission,
             Err(error) => {
-                count(&self.metrics.authentications_rejected);
+                self.metrics.authentication_rejected();
                 tracing::debug!(client_id = client_id.0, %error, "connection was not admitted");
                 let result = Err(error);
                 close_after_result(&connection, &result);
@@ -96,7 +96,7 @@ impl ClientAcceptor {
             ConnectionAdmission::VerifiedService => "service",
             ConnectionAdmission::AuthenticatedPlayer(_) => "player",
         };
-        count(&self.metrics.connections_accepted);
+        self.metrics.connection_accepted();
         tracing::debug!(client_id = client_id.0, role, "client connected");
         let connection =
             Arc::new(QuicClientConnection::new(connection).with_metrics(self.metrics.clone()));
@@ -105,12 +105,12 @@ impl ClientAcceptor {
             self.serve(&connection, client_id, admission),
         )
         .await;
-        count(&self.metrics.connections_closed);
+        self.metrics.connection_closed();
         match &client_result {
             Ok(()) => tracing::debug!(client_id = client_id.0, role, "client disconnected"),
             Err(error) => {
                 if matches!(error, ClientError::AuthenticationExpired) {
-                    count(&self.metrics.sessions_expired);
+                    self.metrics.session_expired();
                 }
                 tracing::debug!(client_id = client_id.0, role, %error, "client disconnected");
             }
@@ -296,9 +296,10 @@ impl ClientAcceptor {
             self.broker_handle.clone(),
             self.broker_handle.clone(),
             self.broker_handle.clone(),
+            self.broker_handle.clone(),
+            self.broker_handle.clone(),
             client_id,
         )
-        .with_control(self.broker_handle.clone())
         .with_metrics(self.metrics.clone());
         let mut expiry = None;
         if let Some(session) = session {

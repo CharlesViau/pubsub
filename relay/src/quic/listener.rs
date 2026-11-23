@@ -1,7 +1,6 @@
 use super::ClientError;
 use super::acceptor::ClientAcceptor;
 use super::server::close_endpoint;
-use crate::metrics::count;
 use broker::ClientId;
 use communication::quic;
 use std::sync::Arc;
@@ -65,12 +64,12 @@ impl ClientListener {
     fn admit_connection(&mut self, incoming: quic::Incoming) -> Result<(), JoinError> {
         self.join_finished_clients()?;
         let Some(client_id) = self.next_client_id else {
-            count(&self.client_acceptor.metrics.connections_refused);
+            self.client_acceptor.metrics.connection_refused();
             incoming.refuse();
             return Ok(());
         };
         if self.client_tasks.len() >= self.max_connections {
-            count(&self.client_acceptor.metrics.connections_refused);
+            self.client_acceptor.metrics.connection_refused();
             tracing::debug!(
                 limit = self.max_connections,
                 "refused a connection at the connection limit"
@@ -79,7 +78,7 @@ impl ClientListener {
             return Ok(());
         }
         let Ok(pending) = self.pending_slots.clone().try_acquire_owned() else {
-            count(&self.client_acceptor.metrics.connections_refused);
+            self.client_acceptor.metrics.connection_refused();
             tracing::debug!("refused a connection: too many are waiting to authenticate");
             incoming.refuse();
             return Ok(());

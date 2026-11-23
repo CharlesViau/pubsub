@@ -131,8 +131,22 @@ impl ClientRegistry {
             .filter_map(|client| Some((client.id(), client.authenticated_identity()?)))
     }
 
-    pub(crate) fn role(&self, client_id: ClientId) -> Option<ClientRole> {
-        self.clients.get(&client_id).map(Client::role)
+    /// Presence carries every player's account identity, so only services
+    /// may be subscribed to it.
+    pub(crate) fn authorize_presence_subscription(
+        &self,
+        requester_id: ClientId,
+        subscriber_id: ClientId,
+    ) -> Result<(), SubscriptionError> {
+        let is_service = self
+            .clients
+            .get(&subscriber_id)
+            .is_some_and(|subscriber| subscriber.role() == ClientRole::Service);
+        if is_service {
+            Ok(())
+        } else {
+            Err(SubscriptionError::Unauthorized(requester_id))
+        }
     }
 
     pub(crate) fn is_subscribed(&self, client_id: ClientId, topic_id: TopicId) -> bool {

@@ -20,7 +20,6 @@ const ENCODED_DELIVERY_CACHE_CAPACITY: usize = 16;
 pub fn a_quic_exchange() -> QuicExchangeBuilder {
     QuicExchangeBuilder {
         config: QuicServerConfig {
-            limits: Default::default(),
             authentication: None,
             delivery_batch_size: std::num::NonZeroUsize::new(crate::DEFAULT_DELIVERY_BATCH_SIZE)
                 .unwrap(),
@@ -37,6 +36,7 @@ pub fn a_quic_exchange() -> QuicExchangeBuilder {
                     max_pending_messages: NonZeroUsize::new(capacity_for_two_messages()).unwrap(),
                 })
                 .into(),
+            ..Default::default()
         },
         client_transport: TransportConfig::default(),
         player_connection: false,

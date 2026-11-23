@@ -5,6 +5,7 @@ mod encoded_frame;
 mod extended;
 mod publication_permissions;
 mod publications;
+mod runtime_operations;
 mod samples;
 mod subscriptions;
 
@@ -15,5 +16,6 @@ pub use encoded_frame::*;
 pub use extended::*;
 pub use publication_permissions::*;
 pub use publications::*;
+pub use runtime_operations::*;
 pub use samples::*;
 pub use subscriptions::*;

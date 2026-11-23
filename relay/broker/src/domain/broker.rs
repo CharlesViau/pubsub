@@ -429,10 +429,9 @@ impl Broker {
     ) -> Result<bool, SubscriptionError> {
         self.clients.authorize_subscription_request(requester_id)?;
         self.clients.ensure_connected(client_id)?;
-        if self.presence_topic() == Some(topic_id)
-            && self.clients.role(client_id) != Some(ClientRole::Service)
-        {
-            return Err(SubscriptionError::Unauthorized(requester_id));
+        if self.presence_topic() == Some(topic_id) {
+            self.clients
+                .authorize_presence_subscription(requester_id, client_id)?;
         }
         self.subscribe(client_id, topic_id).map_err(Into::into)
     }

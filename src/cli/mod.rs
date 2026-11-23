@@ -115,6 +115,7 @@ fn log_totals(metrics: &RelayMetrics) {
         publications_rejected_busy = totals.publications_rejected_busy,
         publications_rate_limited = totals.publications_rate_limited,
         unreliable_deliveries_dropped = totals.unreliable_deliveries_dropped,
+        unreliable_mailbox_overflows = totals.unreliable_mailbox_overflows,
         "relay totals"
     );
 }

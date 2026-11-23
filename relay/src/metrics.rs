@@ -4,15 +4,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// away, what was dropped, and which limits were hit.
 #[derive(Debug, Default)]
 pub struct RelayMetrics {
-    pub(crate) connections_accepted: AtomicU64,
-    pub(crate) connections_refused: AtomicU64,
-    pub(crate) connections_closed: AtomicU64,
-    pub(crate) authentications_rejected: AtomicU64,
-    pub(crate) sessions_expired: AtomicU64,
-    pub(crate) slow_clients_disconnected: AtomicU64,
-    pub(crate) publications_rejected_busy: AtomicU64,
-    pub(crate) publications_rate_limited: AtomicU64,
-    pub(crate) unreliable_deliveries_dropped: AtomicU64,
+    connections_accepted: AtomicU64,
+    connections_refused: AtomicU64,
+    connections_closed: AtomicU64,
+    authentications_rejected: AtomicU64,
+    sessions_expired: AtomicU64,
+    slow_clients_disconnected: AtomicU64,
+    publications_rejected_busy: AtomicU64,
+    publications_rate_limited: AtomicU64,
+    unreliable_deliveries_dropped: AtomicU64,
+    unreliable_mailbox_overflows: AtomicU64,
 }
 
 /// The totals at one moment. Every value only ever grows.
@@ -37,9 +38,53 @@ pub struct RelayMetricsSnapshot {
     /// Unreliable deliveries dropped because they did not fit a datagram or
     /// the peer does not accept datagrams.
     pub unreliable_deliveries_dropped: u64,
+    /// Unreliable messages not queued for a recipient because its mailbox
+    /// was full: the recipient is receiving more than it can drain.
+    pub unreliable_mailbox_overflows: u64,
 }
 
 impl RelayMetrics {
+    pub(crate) fn connection_accepted(&self) {
+        count(&self.connections_accepted);
+    }
+
+    pub(crate) fn connection_refused(&self) {
+        count(&self.connections_refused);
+    }
+
+    pub(crate) fn connection_closed(&self) {
+        count(&self.connections_closed);
+    }
+
+    pub(crate) fn authentication_rejected(&self) {
+        count(&self.authentications_rejected);
+    }
+
+    pub(crate) fn session_expired(&self) {
+        count(&self.sessions_expired);
+    }
+
+    pub(crate) fn slow_client_disconnected(&self) {
+        count(&self.slow_clients_disconnected);
+    }
+
+    pub(crate) fn publication_rejected_busy(&self) {
+        count(&self.publications_rejected_busy);
+    }
+
+    pub(crate) fn publication_rate_limited(&self) {
+        count(&self.publications_rate_limited);
+    }
+
+    pub(crate) fn unreliable_delivery_dropped(&self) {
+        count(&self.unreliable_deliveries_dropped);
+    }
+
+    pub(crate) fn unreliable_mailbox_overflowed(&self, recipients: usize) {
+        self.unreliable_mailbox_overflows
+            .fetch_add(recipients as u64, Ordering::Relaxed);
+    }
+
     pub fn snapshot(&self) -> RelayMetricsSnapshot {
         let read = |counter: &AtomicU64| counter.load(Ordering::Relaxed);
         RelayMetricsSnapshot {
@@ -52,10 +97,11 @@ impl RelayMetrics {
             publications_rejected_busy: read(&self.publications_rejected_busy),
             publications_rate_limited: read(&self.publications_rate_limited),
             unreliable_deliveries_dropped: read(&self.unreliable_deliveries_dropped),
+            unreliable_mailbox_overflows: read(&self.unreliable_mailbox_overflows),
         }
     }
 }
 
-pub(crate) fn count(counter: &AtomicU64) {
+fn count(counter: &AtomicU64) {
     counter.fetch_add(1, Ordering::Relaxed);
 }

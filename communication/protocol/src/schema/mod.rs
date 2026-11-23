@@ -70,6 +70,29 @@ pub struct Delivery<'a> {
     pub payload: &'a [u8],
 }
 
+impl<'a> Delivery<'a> {
+    /// A reliable delivery of `payload` on `topic_id`, originated by the relay.
+    pub const fn new(topic_id: TopicId, payload: &'a [u8]) -> Self {
+        Self {
+            topic_id,
+            sender: ClientId::RELAY,
+            reliability: Reliability::Reliable,
+            payload,
+        }
+    }
+
+    /// The same delivery, published by the connection `sender`.
+    pub const fn sent_by(mut self, sender: ClientId) -> Self {
+        self.sender = sender;
+        self
+    }
+
+    pub const fn with_reliability(mut self, reliability: Reliability) -> Self {
+        self.reliability = reliability;
+        self
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PublishRejection {
     TopicNotRegistered,

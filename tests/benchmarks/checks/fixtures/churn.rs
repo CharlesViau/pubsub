@@ -111,12 +111,7 @@ impl ChurnDelivery {
         let schedule = Schedule::new(&config, Instant::now());
         let settings = ChurnSettings::new(&config);
         validate_delivery(
-            Delivery {
-                topic_id: self.topic,
-                sender: communication::ClientId::RELAY,
-                reliability: self.reliability,
-                payload: &self.bytes,
-            },
+            Delivery::new(self.topic, &self.bytes).with_reliability(self.reliability),
             SUBSCRIBED_TOPIC,
             settings,
             schedule,

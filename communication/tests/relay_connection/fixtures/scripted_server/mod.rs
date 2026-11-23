@@ -34,12 +34,7 @@ pub(crate) fn unsupported_version_error() -> communication::MessageError {
 }
 
 pub(crate) fn a_delivery() -> Delivery<'static> {
-    Delivery {
-        topic_id: a_topic_id(),
-        sender: protocol::ClientId::RELAY,
-        reliability: Reliability::Reliable,
-        payload: a_payload(),
-    }
+    Delivery::new(a_topic_id(), a_payload())
 }
 
 pub(crate) fn an_unreliable_publication() -> Frame<'static> {

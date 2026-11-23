@@ -1,5 +1,5 @@
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
-use protocol::{Delivery, Frame, FrameCodec, Reliability, TopicId};
+use protocol::{Delivery, Frame, FrameCodec, TopicId};
 use std::hint::black_box;
 use std::time::Duration;
 
@@ -15,12 +15,7 @@ fn frame_codec(criterion: &mut Criterion) {
 
     for payload_size in PAYLOAD_SIZES {
         let payload = vec![PAYLOAD_BYTE; payload_size];
-        let frame = Frame::delivery(Delivery {
-            topic_id: TopicId(1),
-            sender: protocol::ClientId::RELAY,
-            reliability: Reliability::Reliable,
-            payload: &payload,
-        });
+        let frame = Frame::delivery(Delivery::new(TopicId(1), &payload));
         let mut encoded = Vec::new();
         codec.encode_into(frame, &mut encoded).unwrap();
         println!(

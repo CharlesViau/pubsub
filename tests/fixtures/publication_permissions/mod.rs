@@ -38,7 +38,6 @@ impl PublicationBrokerBuilder {
     pub fn build(self) -> PublicationBroker {
         let tls = TrustedTls::generate();
         let config = QuicServerConfig {
-            limits: Default::default(),
             authentication: Some(Arc::new(PlayerAuthentication)),
             command_capacity: CAPACITY,
             client_mailbox_capacity: CAPACITY,
@@ -56,6 +55,7 @@ impl PublicationBrokerBuilder {
                     max_pending_messages: CAPACITY,
                 })
                 .collect(),
+            ..Default::default()
         };
         let server = QuicServer::bind(
             SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),

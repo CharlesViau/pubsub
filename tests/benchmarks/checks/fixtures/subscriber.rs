@@ -25,12 +25,10 @@ pub fn measurements_for(deliveries: &[(Duration, Duration)]) -> SubscriberResult
     let mut payload = Payload::new(PUBLISHER, PAYLOAD_BYTES);
     for (sequence, &(scheduled, arrival)) in deliveries.iter().enumerate() {
         let scheduled_ns = scheduled.as_nanos() as u64;
-        let delivery = Delivery {
-            topic_id: TOPIC,
-            sender: communication::ClientId::RELAY,
-            reliability: Reliability::Reliable,
-            payload: payload.prepare(sequence as u64, scheduled_ns, scheduled_ns),
-        };
+        let delivery = Delivery::new(
+            TOPIC,
+            payload.prepare(sequence as u64, scheduled_ns, scheduled_ns),
+        );
         measurements
             .record(delivery, schedule.epoch + arrival)
             .unwrap();
@@ -46,12 +44,11 @@ pub fn an_unreliable_delivery_with_a_wrong_scheduled_timestamp()
     let mut measurements =
         SubscriberMeasurements::new(TOPIC, 1, 1, PAYLOAD_BYTES, schedule, Activity::default());
     let mut payload = Payload::new(PUBLISHER, PAYLOAD_BYTES);
-    let delivery = Delivery {
-        topic_id: TOPIC,
-        sender: communication::ClientId::RELAY,
-        reliability: Reliability::Unreliable,
-        payload: payload.prepare(1, 0, MEASUREMENT_START.as_nanos() as u64),
-    };
+    let delivery = Delivery::new(
+        TOPIC,
+        payload.prepare(1, 0, MEASUREMENT_START.as_nanos() as u64),
+    )
+    .with_reliability(Reliability::Unreliable);
 
     let observed = measurements.record(delivery, schedule.epoch + DURING_MEASUREMENT);
 

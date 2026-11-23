@@ -25,7 +25,14 @@ pub fn an_in_memory_request_processor(
     let (controls, inbox) = channel(NonZeroUsize::MIN);
     drop(inbox);
     RequestProcessor::new(
-        BrokerRequestHandler::new(publisher, controls.clone(), controls, a_client_id()),
+        BrokerRequestHandler::new(
+            publisher,
+            controls.clone(),
+            controls.clone(),
+            controls.clone(),
+            controls,
+            a_client_id(),
+        ),
         MessageLimits::default(),
     )
 }

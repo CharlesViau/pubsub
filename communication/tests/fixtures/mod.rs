@@ -11,7 +11,7 @@ mod tls;
 pub use connection::*;
 pub use framed_stream::*;
 pub use framing::*;
-use protocol::{Delivery, Frame, FrameCodec, Reliability, TopicId};
+use protocol::{Delivery, Frame, FrameCodec, TopicId};
 pub use sender::*;
 use std::future::Future;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -26,12 +26,7 @@ pub fn an_encoded_delivery() -> Vec<u8> {
     let mut bytes = Vec::new();
     FrameCodec::default()
         .encode_into(
-            Frame::delivery(Delivery {
-                topic_id: TopicId(1),
-                sender: protocol::ClientId::RELAY,
-                reliability: Reliability::Reliable,
-                payload: b"a pending delivery",
-            }),
+            Frame::delivery(Delivery::new(TopicId(1), b"a pending delivery")),
             &mut bytes,
         )
         .unwrap();

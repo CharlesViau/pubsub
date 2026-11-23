@@ -4,6 +4,7 @@ mod infrastructure;
 
 pub use application::broker_task::command as commands;
 pub use application::broker_task::{BrokerCommand, BrokerTask, CommandInbox, ExecutableCommand};
+pub use application::direct_messages::{DirectMessageResult, DirectMessenger};
 pub use application::publication_permissions::{
     PermissionSubmissionError, PublicationPermissionManager, PublicationPermissionResult,
 };
@@ -13,6 +14,9 @@ pub use application::publisher::{
 };
 pub use application::subscriptions::{
     SubscriptionManager, SubscriptionResult, SubscriptionSubmissionError,
+};
+pub use application::topics::{
+    TopicCreationResult, TopicManager, TopicRemovalResult, TopicSubmissionError,
 };
 pub use domain::broker::{Broker, BrokerSettings};
 pub use domain::client::{

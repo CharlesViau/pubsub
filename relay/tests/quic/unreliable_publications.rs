@@ -23,12 +23,11 @@ async fn an_unreliable_sdk_service_can_publish_after_the_control_admission_deadl
                 if String::from_utf8_lossy(&close.reason).contains("first request")),
         ),
         (
-            Packet::Delivery(Delivery {
-                topic_id: publication_topic(),
-                sender: protocol::ClientId(2), // the relay stamps the publishing connection
-                reliability: Reliability::Unreliable,
-                payload: a_payload(),
-            }),
+            Packet::Delivery(
+                Delivery::new(publication_topic(), a_payload())
+                    .sent_by(protocol::ClientId(2))
+                    .with_reliability(Reliability::Unreliable)
+            ),
             true,
         )
     );
@@ -55,18 +54,15 @@ async fn a_granted_player_can_mix_unreliable_and_reliable_publications() {
             decode_frame(&reliable).frame.packet
         ),
         (
-            Packet::Delivery(Delivery {
-                topic_id: publication_topic(),
-                sender: protocol::ClientId(2), // the relay stamps the publishing connection
-                reliability: Reliability::Unreliable,
-                payload: a_payload()
-            }),
-            Packet::Delivery(Delivery {
-                topic_id: publication_topic(),
-                sender: protocol::ClientId(2), // the relay stamps the publishing connection
-                reliability: Reliability::Reliable,
-                payload: another_payload()
-            }),
+            Packet::Delivery(
+                Delivery::new(publication_topic(), a_payload())
+                    .sent_by(protocol::ClientId(2))
+                    .with_reliability(Reliability::Unreliable)
+            ),
+            Packet::Delivery(
+                Delivery::new(publication_topic(), another_payload())
+                    .sent_by(protocol::ClientId(2))
+            ),
         )
     );
 }

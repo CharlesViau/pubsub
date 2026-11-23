@@ -9,7 +9,7 @@ use crate::fixtures::topic::a_topic_id;
 use broker::{Broker, RunningBroker};
 use protocol::{
     AuthenticationRejection, Delivery, Frame, FrameCodec, Packet, PublicationPermissionRejection,
-    PublishRejection, Reliability, SubscriptionRejection,
+    PublishRejection, SubscriptionRejection,
 };
 
 pub fn a_request_handler() -> (BrokerRequestProcessor, RunningBroker) {
@@ -66,12 +66,10 @@ pub fn nonoperational_router_frames() -> Vec<(Packet<'static>, Vec<u8>)> {
         Packet::SubscribeClientRejected(SubscriptionRejection::Unauthorized),
         Packet::ClientUnsubscribed,
         Packet::UnsubscribeClientRejected(SubscriptionRejection::Unauthorized),
-        Packet::Delivery(Delivery {
-            topic_id: protocol::TopicId(a_topic_id().0),
-            sender: protocol::ClientId::RELAY,
-            reliability: Reliability::Reliable,
-            payload: a_payload(),
-        }),
+        Packet::Delivery(Delivery::new(
+            protocol::TopicId(a_topic_id().0),
+            a_payload(),
+        )),
     ]
     .into_iter()
     .map(|packet| {

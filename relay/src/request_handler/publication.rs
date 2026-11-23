@@ -1,11 +1,10 @@
 use crate::reliability::message_reliability;
 use crate::request_handler::HandleRequestError;
 use broker::{
-    BrokerRequestError, ClientId, DispatchReport, Message, PublishError, PublishSubmissionError,
-    RequestPublishError, RequestPublishResult, TopicId,
+    ClientId, DispatchReport, Message, PublishError, PublishSubmissionError, RequestPublishError,
+    RequestPublishResult, TopicId,
 };
 use communication::{DirectMessage, Publication, PublishRejection};
-use tokio::sync::mpsc::error::TrySendError;
 
 pub(super) fn into_message(sender: ClientId, publication: Publication<'_>) -> Message {
     Message {
@@ -28,18 +27,13 @@ pub(super) fn into_direct_message(sender: ClientId, message: DirectMessage<'_>) 
     }
 }
 
-pub(super) fn direct_response<C>(
-    submission: Result<Result<(), RequestPublishError>, BrokerRequestError<TrySendError<C>>>,
+pub(super) fn direct_response(
+    submission: Result<Result<(), RequestPublishError>, PublishSubmissionError>,
 ) -> Result<Result<(), PublishRejection>, HandleRequestError> {
     match submission {
         Ok(result) => Ok(result.map_err(publish_rejection)),
-        Err(BrokerRequestError::NotAdmitted(TrySendError::Full(_))) => {
-            Ok(Err(PublishRejection::BrokerBusy))
-        }
-        Err(BrokerRequestError::NotAdmitted(TrySendError::Closed(_))) => {
-            Err(HandleRequestError::BrokerClosed)
-        }
-        Err(BrokerRequestError::OutcomeUnknown) => Err(HandleRequestError::ReplyLost),
+        Err(PublishSubmissionError::CommandQueueFull(_)) => Ok(Err(PublishRejection::BrokerBusy)),
+        Err(error) => Err(error.into()),
     }
 }
 

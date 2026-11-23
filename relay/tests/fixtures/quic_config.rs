@@ -24,7 +24,6 @@ pub const CUSTOM_DATAGRAM_RECEIVE_BYTES: usize = 64;
 
 pub fn a_config() -> QuicServerConfig {
     QuicServerConfig {
-        limits: Default::default(),
         authentication: None,
         command_capacity: NonZeroUsize::new(COMMAND_CAPACITY).unwrap(),
         client_mailbox_capacity: NonZeroUsize::new(MAILBOX_CAPACITY).unwrap(),
@@ -35,6 +34,7 @@ pub fn a_config() -> QuicServerConfig {
         request_timeouts: RequestTimeouts::default(),
         message_limits: communication::MessageLimits::default(),
         topics: vec![a_topic()],
+        ..Default::default()
     }
 }
 

@@ -26,12 +26,11 @@ async fn an_encoded_publication_reaches_its_subscriber_as_an_encoded_delivery() 
         DecodedFrame {
             frame: Frame {
                 request_id: RequestId::UNSOLICITED,
-                packet: Packet::Delivery(Delivery {
-                    topic_id: TopicId(a_topic_id().0),
-                    sender: protocol::ClientId(1), // the relay stamps the publishing connection
-                    reliability: Reliability::Unreliable,
-                    payload: an_opaque_payload(),
-                }),
+                packet: Packet::Delivery(
+                    Delivery::new(TopicId(a_topic_id().0), an_opaque_payload())
+                        .sent_by(protocol::ClientId(1))
+                        .with_reliability(Reliability::Unreliable)
+                ),
             },
             consumed: output.len(),
         }

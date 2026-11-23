@@ -23,12 +23,11 @@ async fn an_unreliable_publication_is_delivered_as_one_complete_datagram() {
         DecodedFrame {
             frame: Frame {
                 request_id: RequestId::UNSOLICITED,
-                packet: Packet::Delivery(Delivery {
-                    topic_id: TopicId(a_topic_id().0),
-                    sender: protocol::ClientId(1), // the relay stamps the publishing connection
-                    reliability: Reliability::Unreliable,
-                    payload: an_opaque_payload(),
-                }),
+                packet: Packet::Delivery(
+                    Delivery::new(TopicId(a_topic_id().0), an_opaque_payload())
+                        .sent_by(protocol::ClientId(1))
+                        .with_reliability(Reliability::Unreliable)
+                ),
             },
             consumed: bytes.len(),
         }

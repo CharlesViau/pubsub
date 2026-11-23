@@ -7,7 +7,14 @@ pub type BrokerRequestProcessor =
 
 pub fn request_processor(handle: BrokerHandle, client_id: ClientId) -> BrokerRequestProcessor {
     RequestProcessor::new(
-        BrokerRequestHandler::new(handle.clone(), handle.clone(), handle, client_id),
+        BrokerRequestHandler::new(
+            handle.clone(),
+            handle.clone(),
+            handle.clone(),
+            handle.clone(),
+            handle,
+            client_id,
+        ),
         MessageLimits::default(),
     )
 }
