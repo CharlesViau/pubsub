@@ -1,3 +1,5 @@
+pub mod relay_group;
+
 use ::authentication::{
     AuthenticatedIdentity, AuthenticationError, AuthenticationFuture, AuthenticationGateway,
 };
@@ -216,6 +218,11 @@ impl Relay {
         self.server.metrics().snapshot()
     }
 
+    /// Stops the relay while its clients are still connected to it.
+    pub async fn stop(self) {
+        complete(self.server.shutdown()).await.unwrap();
+    }
+
     pub async fn close(self, clients: impl IntoIterator<Item = RelayConnection>) {
         for client in clients {
             let _ = complete(client.close()).await;
@@ -260,7 +267,12 @@ pub async fn next_presence(service: &mut RelayConnection) -> Presence {
         (TopicId::PRESENCE, ClientId::RELAY),
         "presence events come from the relay on the presence topic"
     );
-    match PresenceEvent::decode(delivery.payload).unwrap() {
+    presence_in(delivery.payload)
+}
+
+/// Reads the payload of a presence delivery.
+pub fn presence_in(payload: &[u8]) -> Presence {
+    match PresenceEvent::decode(payload).unwrap() {
         PresenceEvent::Connected(client) => Presence::Connected {
             client_id: client.client_id,
             issuer: client.issuer.into(),

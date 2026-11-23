@@ -9,7 +9,7 @@ bytes = { workspace = true }
 protocol = { path = "protocol" }
 transport = { path = "transport" }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["macros", "time"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 
 [dev-dependencies]
 authentication = { path = "../authentication", default-features = false }

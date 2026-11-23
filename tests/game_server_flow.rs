@@ -4,6 +4,8 @@
 
 #[path = "fixtures/game_server_flow/mod.rs"]
 mod fixtures;
+#[path = "game_server_flow/several_relays.rs"]
+mod several_relays;
 
 use communication::{
     AuthenticationRejection, ClientId, DisconnectReason, DisconnectRejection, PublishRejection,

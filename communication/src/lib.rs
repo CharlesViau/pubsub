@@ -1,6 +1,7 @@
 mod messaging;
 pub mod quic;
 mod relay_connection;
+mod relay_group;
 mod request_processor;
 
 #[cfg(test)]
@@ -19,6 +20,10 @@ pub use protocol::{
 pub use relay_connection::{
     CloseError, ConnectError, ReceiveError, RelayConnection, RelayConnectionConfig, RelayReceiver,
     RelaySender, RequestError, SendPublicationError,
+};
+pub use relay_group::{
+    ClientAddress, GroupDelivery, RelayFailure, RelayGroup, RelayGroupError, RelayGroupEvent,
+    RelayGroupReceiver, RelayGroupSender, RelayId, RelayNotConnected,
 };
 pub use request_processor::{
     ProcessedRequest, RequestHandler, RequestProcessingError, RequestProcessor,

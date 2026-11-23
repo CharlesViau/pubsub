@@ -42,6 +42,23 @@ in `Cargo.toml`), which keeps links fast and the `target` folder small. Your own
 crates keep full debug information. If `target` grows to many gigabytes after
 weeks of work, deleting it is safe.
 
+## Several relays
+
+Relays do not talk to each other. Each player connects to one relay; each game
+server connects to all of them and uses them as one through `RelayGroup`
+(`communication/src/relay_group`):
+
+- what the game server publishes goes to every relay, and each relay delivers
+  it to its own players;
+- what arrives is tagged with the relay it came from, because client
+  identifiers are unique only within one relay: a player is named by a
+  `ClientAddress` (relay + client);
+- when a relay is lost the group says so and keeps working with the others;
+- when the same account signs in on two relays, presence shows both sessions
+  and the game server ends one with `disconnect_client`.
+
+`tests/game_server_flow/several_relays.rs` shows all of this end to end.
+
 ## Measuring
 
 ```text
