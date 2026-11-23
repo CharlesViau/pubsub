@@ -7,8 +7,10 @@ use crate::domain::client::{
 };
 use crate::domain::client_registry::{ClientNotConnected, DispatchReport};
 use crate::domain::message::Message;
+use crate::domain::publication_errors::RequestPublishError;
 use crate::domain::subscription_error::SubscriptionError;
 use crate::domain::topic::TopicId;
+use crate::domain::topic_management_error::TopicManagementError;
 use crate::domain::topic_registry::error::{PublishError, TopicLookupError};
 use authentication::AuthenticatedIdentity;
 use std::fmt;
@@ -169,6 +171,50 @@ impl BrokerCommand for RequestPublish {
         let topic_id = self.message.topic_id;
         broker.request_publish(self.client_id, self.message)?;
         Ok(dispatch_pending_topic_messages(broker, topic_id))
+    }
+}
+
+/// Sends a message from a service to one connected client.
+#[derive(Debug)]
+pub struct RequestSendToClient {
+    pub requester_id: ClientId,
+    pub client_id: ClientId,
+    pub message: Message,
+}
+
+impl BrokerCommand for RequestSendToClient {
+    type Output = Result<(), RequestPublishError>;
+
+    fn execute(self, broker: &mut Broker) -> Self::Output {
+        broker.request_send_to_client(self.requester_id, self.client_id, self.message)
+    }
+}
+
+#[derive(Debug)]
+pub struct RequestCreateTopic {
+    pub requester_id: ClientId,
+    pub topic_id: TopicId,
+}
+
+impl BrokerCommand for RequestCreateTopic {
+    type Output = Result<bool, TopicManagementError>;
+
+    fn execute(self, broker: &mut Broker) -> Self::Output {
+        broker.request_create_topic(self.requester_id, self.topic_id)
+    }
+}
+
+#[derive(Debug)]
+pub struct RequestRemoveTopic {
+    pub requester_id: ClientId,
+    pub topic_id: TopicId,
+}
+
+impl BrokerCommand for RequestRemoveTopic {
+    type Output = Result<(), TopicManagementError>;
+
+    fn execute(self, broker: &mut Broker) -> Self::Output {
+        broker.request_remove_topic(self.requester_id, self.topic_id)
     }
 }
 

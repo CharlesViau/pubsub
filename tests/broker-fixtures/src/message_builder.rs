@@ -42,6 +42,7 @@ impl MessageBuilder {
 
     pub fn build(self) -> Message {
         Message {
+            sender: None,
             topic_id: self.topic_id,
             reliability: self.reliability,
             payload: self.payload,

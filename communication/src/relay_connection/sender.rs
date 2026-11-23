@@ -81,6 +81,53 @@ impl RelaySender {
         self.unreliable.publish(topic_id, payload)
     }
 
+    /// Renews the session with a fresh access token for the same identity,
+    /// so the relay keeps the connection past the previous token's expiry.
+    pub async fn refresh_authentication(
+        &mut self,
+        access_token: &str,
+    ) -> Result<ClientId, RequestError> {
+        self.authenticate(access_token).await
+    }
+
+    /// Reliably sends a message to one connected client. Services only.
+    pub async fn send_to_client(
+        &mut self,
+        client_id: ClientId,
+        payload: &[u8],
+    ) -> Result<(), RequestError> {
+        self.requests
+            .send_to_client(client_id, payload, Reliability::Reliable)
+            .await
+            .map_err(RequestError::from)
+    }
+
+    /// Sends a best-effort datagram to one connected client. Services only.
+    pub async fn send_to_client_unreliable(
+        &mut self,
+        client_id: ClientId,
+        payload: &[u8],
+    ) -> Result<(), SendPublicationError> {
+        self.unreliable.send_to_client(client_id, payload)
+    }
+
+    /// Registers a topic at runtime. Services only; creating an existing
+    /// topic succeeds.
+    pub async fn create_topic(&mut self, topic_id: TopicId) -> Result<(), RequestError> {
+        self.requests
+            .create_topic(topic_id)
+            .await
+            .map_err(RequestError::from)
+    }
+
+    /// Removes a topic with its subscriptions and publication grants.
+    pub async fn remove_topic(&mut self, topic_id: TopicId) -> Result<(), RequestError> {
+        self.requests
+            .remove_topic(topic_id)
+            .await
+            .map_err(RequestError::from)
+    }
+
     pub async fn close(self) -> Result<(), CloseError> {
         self.session.close().await
     }

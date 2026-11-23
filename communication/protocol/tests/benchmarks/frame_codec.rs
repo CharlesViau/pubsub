@@ -17,6 +17,7 @@ fn frame_codec(criterion: &mut Criterion) {
         let payload = vec![PAYLOAD_BYTE; payload_size];
         let frame = Frame::delivery(Delivery {
             topic_id: TopicId(1),
+            sender: protocol::ClientId::RELAY,
             reliability: Reliability::Reliable,
             payload: &payload,
         });

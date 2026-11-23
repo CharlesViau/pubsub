@@ -27,6 +27,7 @@ pub fn measurements_for(deliveries: &[(Duration, Duration)]) -> SubscriberResult
         let scheduled_ns = scheduled.as_nanos() as u64;
         let delivery = Delivery {
             topic_id: TOPIC,
+            sender: communication::ClientId::RELAY,
             reliability: Reliability::Reliable,
             payload: payload.prepare(sequence as u64, scheduled_ns, scheduled_ns),
         };
@@ -47,6 +48,7 @@ pub fn an_unreliable_delivery_with_a_wrong_scheduled_timestamp()
     let mut payload = Payload::new(PUBLISHER, PAYLOAD_BYTES);
     let delivery = Delivery {
         topic_id: TOPIC,
+        sender: communication::ClientId::RELAY,
         reliability: Reliability::Unreliable,
         payload: payload.prepare(1, 0, MEASUREMENT_START.as_nanos() as u64),
     };

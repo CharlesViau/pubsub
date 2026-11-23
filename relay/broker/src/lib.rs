@@ -14,16 +14,18 @@ pub use application::publisher::{
 pub use application::subscriptions::{
     SubscriptionManager, SubscriptionResult, SubscriptionSubmissionError,
 };
-pub use domain::broker::Broker;
+pub use domain::broker::{Broker, BrokerSettings};
 pub use domain::client::{
     Client, ClientConnection, ClientDisconnectReason, ClientId, ClientRole, ClientTraffic,
     DeliveryBatch, DeliveryBatchError, DeliveryReceipt, InvalidDeliveryReceipt, QueueDeliveryError,
 };
 pub use domain::client_registry::{ClientNotConnected, DispatchReport, QueueMessageError};
 pub use domain::message::{Message, Reliability};
+pub use domain::presence::{PresenceEncoder, PresenceNotice};
 pub use domain::publication_errors::{PublicationPermissionError, RequestPublishError};
 pub use domain::subscription_error::SubscriptionError;
 pub use domain::topic::TopicId;
+pub use domain::topic_management_error::TopicManagementError;
 pub use domain::topic_registry::error::{
     PublishError, SubscribeError, TakeNextMessageError, TopicLookupError,
 };

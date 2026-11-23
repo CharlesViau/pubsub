@@ -230,12 +230,22 @@ fn duplicate_topics_are_rejected() {
 }
 
 #[test]
-fn tls_identity_and_at_least_one_topic_are_required() {
-    for required in ["--cert", "--key", "--topic"] {
+fn a_tls_identity_is_required() {
+    for required in ["--cert", "--key"] {
         let result = server_arguments().without_option(required).parse();
 
         assert!(matches!(result, Err(error) if error.kind() == ErrorKind::MissingRequiredArgument));
     }
+}
+
+#[test]
+fn startup_topics_are_optional_because_services_create_topics_at_runtime() {
+    let options = server_arguments()
+        .without_option("--topic")
+        .parse()
+        .unwrap();
+
+    assert!(options.server.topics.is_empty());
 }
 
 #[test]

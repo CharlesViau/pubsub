@@ -25,6 +25,7 @@ impl From<RequestExchangeError> for RequestError {
             RequestExchangeError::PublicationPermissionRejected(reason) => {
                 Self::PublicationPermissionRejected(reason)
             }
+            RequestExchangeError::TopicRejected(reason) => Self::TopicRejected(reason),
         }
     }
 }

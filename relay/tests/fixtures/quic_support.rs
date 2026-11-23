@@ -33,6 +33,7 @@ pub fn a_topic_id() -> TopicId {
 
 pub fn a_message() -> Message {
     Message {
+        sender: None,
         topic_id: a_topic_id(),
         reliability: Reliability::Reliable,
         payload: b"first".to_vec(),

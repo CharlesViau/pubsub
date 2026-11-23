@@ -29,6 +29,7 @@ impl<'a> DeliveryBuilder<'a> {
     pub fn build(self) -> Delivery<'a> {
         Delivery {
             topic_id: a_topic_id(),
+            sender: protocol::ClientId::RELAY,
             reliability: self.reliability,
             payload: self.payload,
         }

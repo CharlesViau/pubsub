@@ -28,6 +28,7 @@ async fn subscribing_and_publishing_delivers_a_reliable_frame_over_quic() {
                 request_id: RequestId::UNSOLICITED,
                 packet: Packet::Delivery(Delivery {
                     topic_id: TopicId(a_topic_id().0),
+                    sender: protocol::ClientId(1), // the relay stamps the publishing connection
                     reliability: Reliability::Reliable,
                     payload: an_opaque_payload(),
                 }),
@@ -163,6 +164,7 @@ async fn queued_mixed_deliveries_preserve_reliable_order_and_datagram_payload() 
     .map(|payload| {
         Packet::Delivery(Delivery {
             topic_id: TopicId(a_topic_id().0),
+            sender: protocol::ClientId(1), // the relay stamps the publishing connection
             reliability: Reliability::Reliable,
             payload,
         })

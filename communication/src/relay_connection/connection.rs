@@ -74,6 +74,41 @@ impl RelayConnection {
         self.sender.revoke_publication(client_id, topic_id).await
     }
 
+    pub async fn refresh_authentication(
+        &mut self,
+        access_token: &str,
+    ) -> Result<ClientId, RequestError> {
+        let client_id = self.sender.refresh_authentication(access_token).await?;
+        self.client_id = Some(client_id);
+        Ok(client_id)
+    }
+
+    pub async fn send_to_client(
+        &mut self,
+        client_id: ClientId,
+        payload: &[u8],
+    ) -> Result<(), RequestError> {
+        self.sender.send_to_client(client_id, payload).await
+    }
+
+    pub async fn send_to_client_unreliable(
+        &mut self,
+        client_id: ClientId,
+        payload: &[u8],
+    ) -> Result<(), SendPublicationError> {
+        self.sender
+            .send_to_client_unreliable(client_id, payload)
+            .await
+    }
+
+    pub async fn create_topic(&mut self, topic_id: TopicId) -> Result<(), RequestError> {
+        self.sender.create_topic(topic_id).await
+    }
+
+    pub async fn remove_topic(&mut self, topic_id: TopicId) -> Result<(), RequestError> {
+        self.sender.remove_topic(topic_id).await
+    }
+
     pub async fn receive(&mut self) -> Result<Delivery<'_>, ReceiveError> {
         self.receiver.receive().await
     }

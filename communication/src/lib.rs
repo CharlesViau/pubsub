@@ -11,9 +11,10 @@ pub use messaging::{
     DeliveryEncoder, MessageDecodeError, MessageEncodeError, MessageError, MessageLimits,
 };
 pub use protocol::{
-    AuthenticationRejection, AuthenticationRequest as Credentials, ClientId, Delivery,
-    PublicationPermissionRejection, Publish as Publication, PublishRejection, Reliability,
-    SubscriptionRejection, TopicId,
+    AuthenticationRejection, AuthenticationRequest as Credentials, ClientId, ConnectedClient,
+    Delivery, DirectMessage, DisconnectReason, PresenceEvent, PublicationPermissionRejection,
+    Publish as Publication, PublishRejection, Reliability, SubscriptionRejection, TopicId,
+    TopicRejection,
 };
 pub use relay_connection::{
     CloseError, ConnectError, ReceiveError, RelayConnection, RelayConnectionConfig, RelayReceiver,

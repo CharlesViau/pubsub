@@ -6,7 +6,7 @@ pub use publication::SendPublicationError;
 use crate::MessageError;
 use crate::{
     AuthenticationRejection, MessageEncodeError, PublicationPermissionRejection, PublishRejection,
-    SubscriptionRejection, quic,
+    SubscriptionRejection, TopicRejection, quic,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -53,6 +53,8 @@ pub enum RequestError {
     PublicationPermissionRejected(PublicationPermissionRejection),
     #[error("the server rejected the subscription operation: {0:?}")]
     SubscriptionRejected(SubscriptionRejection),
+    #[error("the server rejected the topic operation: {0:?}")]
+    TopicRejected(TopicRejection),
 }
 
 #[derive(Debug, thiserror::Error)]

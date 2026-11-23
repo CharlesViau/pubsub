@@ -110,6 +110,7 @@ pub fn nonrequest_frames() -> Vec<Vec<u8>> {
     })
     .chain([encode_frame(Frame::delivery(Delivery {
         topic_id: TopicId(a_topic_id().0),
+        sender: protocol::ClientId::RELAY,
         reliability: Reliability::Reliable,
         payload: a_payload(),
     }))])

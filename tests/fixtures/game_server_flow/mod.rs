@@ -1,0 +1,223 @@
+use ::authentication::{
+    AuthenticatedIdentity, AuthenticationError, AuthenticationFuture, AuthenticationGateway,
+};
+use ::relay::{
+    ConnectionLimits, PublishRateLimit, QuicServer, QuicServerConfig, RelayLimits, TopicConfig,
+};
+use communication::quic::tls::{
+    client_config_from_pem, client_config_with_identity_from_pem,
+    server_config_with_client_auth_from_pem,
+};
+use communication::quic::{self};
+use communication::{
+    ClientId, DisconnectReason, MessageLimits, PresenceEvent, RelayConnection,
+    RelayConnectionConfig, TopicId,
+};
+use std::future::Future;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::num::{NonZeroU32, NonZeroUsize};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+use tls_fixtures::SelfSignedIdentity;
+
+pub const A_TOPIC: TopicId = TopicId(7);
+pub const A_RUNTIME_TOPIC: TopicId = TopicId(4_000);
+pub const A_PAYLOAD: &[u8] = b"an input from the game client";
+pub const ISSUER: &str = "https://identity.example.test/realms/game";
+pub const A_LONG_LIFETIME: Duration = Duration::from_secs(600);
+const SERVER_NAME: &str = "localhost";
+const CAPACITY: NonZeroUsize = NonZeroUsize::new(64).unwrap();
+const MAX_CONNECTIONS: NonZeroUsize = NonZeroUsize::new(16).unwrap();
+const OPERATION_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// An access token the test gateway accepts for `subject` during `lifetime`.
+pub fn a_token(subject: &str, lifetime: Duration) -> String {
+    format!("{subject}|{}", lifetime.as_millis())
+}
+
+struct TokenGateway;
+
+impl AuthenticationGateway for TokenGateway {
+    fn authenticate<'a>(&'a self, token: &'a str) -> AuthenticationFuture<'a> {
+        Box::pin(async move {
+            let (subject, lifetime) = token
+                .split_once('|')
+                .ok_or(AuthenticationError::InvalidToken)?;
+            let lifetime = lifetime
+                .parse()
+                .map(Duration::from_millis)
+                .map_err(|_| AuthenticationError::InvalidToken)?;
+            AuthenticatedIdentity::new(ISSUER, subject, SystemTime::now() + lifetime)
+        })
+    }
+}
+
+pub fn a_relay() -> RelayBuilder {
+    RelayBuilder {
+        topics: vec![A_TOPIC],
+        limits: RelayLimits::default(),
+        connection_limits: ConnectionLimits::default(),
+    }
+}
+
+pub struct RelayBuilder {
+    topics: Vec<TopicId>,
+    limits: RelayLimits,
+    connection_limits: ConnectionLimits,
+}
+
+impl RelayBuilder {
+    pub fn without_startup_topics(mut self) -> Self {
+        self.topics.clear();
+        self
+    }
+
+    pub fn with_player_publish_rate(mut self, per_second: u32, burst: u32) -> Self {
+        self.limits.player_publish_rate = Some(PublishRateLimit {
+            per_second: NonZeroU32::new(per_second).unwrap(),
+            burst: NonZeroU32::new(burst).unwrap(),
+        });
+        self
+    }
+
+    pub fn with_liveness(mut self, keep_alive: Option<Duration>, idle_timeout: Duration) -> Self {
+        self.connection_limits.keep_alive_interval = keep_alive;
+        self.connection_limits.idle_timeout = Some(idle_timeout);
+        self
+    }
+
+    pub fn build(self) -> Relay {
+        let identity = SelfSignedIdentity::generate(SERVER_NAME).unwrap();
+        let certificate = identity.certificate.as_bytes();
+        let private_key = identity.private_key.as_bytes();
+        let config = QuicServerConfig {
+            authentication: Some(Arc::new(TokenGateway)),
+            command_capacity: CAPACITY,
+            client_mailbox_capacity: CAPACITY,
+            max_connections: MAX_CONNECTIONS,
+            encoded_delivery_capacity: CAPACITY,
+            delivery_batch_size: CAPACITY,
+            connection_limits: self.connection_limits,
+            request_timeouts: Default::default(),
+            message_limits: MessageLimits::default(),
+            limits: self.limits,
+            topics: self
+                .topics
+                .into_iter()
+                .map(|topic| TopicConfig {
+                    topic_id: broker::TopicId(topic.0),
+                    max_pending_messages: CAPACITY,
+                })
+                .collect(),
+        };
+        let server = QuicServer::bind(
+            SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+            server_config_with_client_auth_from_pem(certificate, private_key, certificate).unwrap(),
+            config,
+        )
+        .unwrap();
+        Relay {
+            server,
+            service_config: client_config_with_identity_from_pem(
+                certificate,
+                certificate,
+                private_key,
+            )
+            .unwrap(),
+            player_config: client_config_from_pem(certificate).unwrap(),
+        }
+    }
+}
+
+pub struct Relay {
+    server: QuicServer,
+    service_config: quic::ClientConfig,
+    player_config: quic::ClientConfig,
+}
+
+impl Relay {
+    /// Connects a game server, which the relay recognises by its certificate.
+    pub async fn service(&self) -> RelayConnection {
+        self.connect(self.service_config.clone(), None).await
+    }
+
+    /// Connects a game client holding a long-lived token for `subject`.
+    pub async fn player(&self, subject: &str) -> RelayConnection {
+        self.player_with_token(&a_token(subject, A_LONG_LIFETIME))
+            .await
+    }
+
+    pub async fn player_with_token(&self, token: &str) -> RelayConnection {
+        self.connect(self.player_config.clone(), Some(token)).await
+    }
+
+    async fn connect(&self, tls: quic::ClientConfig, token: Option<&str>) -> RelayConnection {
+        let mut config =
+            RelayConnectionConfig::new(self.server.local_addr().unwrap(), SERVER_NAME, tls);
+        if let Some(token) = token {
+            config = config.with_access_token(token);
+        }
+        complete(RelayConnection::connect(config)).await.unwrap()
+    }
+
+    pub async fn close(self, clients: impl IntoIterator<Item = RelayConnection>) {
+        for client in clients {
+            let _ = complete(client.close()).await;
+        }
+        complete(self.server.shutdown()).await.unwrap();
+    }
+}
+
+pub fn id_of(player: &RelayConnection) -> ClientId {
+    player
+        .client_id()
+        .expect("an authenticated player knows its client ID")
+}
+
+/// A presence event detached from the delivery that carried it.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Presence {
+    Connected {
+        client_id: ClientId,
+        issuer: String,
+        subject: String,
+    },
+    Disconnected {
+        client_id: ClientId,
+        reason: DisconnectReason,
+    },
+}
+
+pub fn connected(client_id: ClientId, subject: &str) -> Presence {
+    Presence::Connected {
+        client_id,
+        issuer: ISSUER.into(),
+        subject: subject.into(),
+    }
+}
+
+/// Receives the next delivery and reads it as a relay presence event.
+pub async fn next_presence(service: &mut RelayConnection) -> Presence {
+    let delivery = complete(service.receive()).await.unwrap();
+    assert_eq!(
+        (delivery.topic_id, delivery.sender),
+        (TopicId::PRESENCE, ClientId::RELAY),
+        "presence events come from the relay on the presence topic"
+    );
+    match PresenceEvent::decode(delivery.payload).unwrap() {
+        PresenceEvent::Connected(client) => Presence::Connected {
+            client_id: client.client_id,
+            issuer: client.issuer.into(),
+            subject: client.subject.into(),
+        },
+        PresenceEvent::Disconnected { client_id, reason } => {
+            Presence::Disconnected { client_id, reason }
+        }
+    }
+}
+
+pub async fn complete<T>(operation: impl Future<Output = T>) -> T {
+    tokio::time::timeout(OPERATION_TIMEOUT, operation)
+        .await
+        .expect("the exchange with the relay completed before its deadline")
+}

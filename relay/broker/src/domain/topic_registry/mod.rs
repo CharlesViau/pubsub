@@ -22,6 +22,16 @@ impl TopicRegistry {
             .or_insert_with(|| Topic::new(max_pending_messages));
     }
 
+    pub(crate) fn len(&self) -> usize {
+        self.topics.len()
+    }
+
+    /// Removes a topic and returns the clients that were subscribed to it.
+    pub(crate) fn remove_topic(&mut self, topic_id: TopicId) -> Option<Vec<ClientId>> {
+        let topic = self.topics.remove(&topic_id)?;
+        Some(topic.subscriber_ids().collect())
+    }
+
     pub(crate) fn publish(&mut self, message: Message) -> Result<(), PublishError> {
         let Some(topic) = self.topics.get_mut(&message.topic_id) else {
             return Err(PublishError::TopicNotRegistered(message));

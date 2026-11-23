@@ -20,6 +20,7 @@ const ENCODED_DELIVERY_CACHE_CAPACITY: usize = 16;
 pub fn a_quic_exchange() -> QuicExchangeBuilder {
     QuicExchangeBuilder {
         config: QuicServerConfig {
+            limits: Default::default(),
             authentication: None,
             delivery_batch_size: std::num::NonZeroUsize::new(crate::DEFAULT_DELIVERY_BATCH_SIZE)
                 .unwrap(),

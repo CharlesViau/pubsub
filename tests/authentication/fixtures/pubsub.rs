@@ -52,6 +52,7 @@ impl TestBroker {
 
 fn server_config(gateway: Arc<dyn AuthenticationGateway>) -> QuicServerConfig {
     QuicServerConfig {
+        limits: Default::default(),
         authentication: Some(gateway),
         command_capacity: CAPACITY,
         client_mailbox_capacity: CAPACITY,

@@ -27,9 +27,18 @@ impl QuicServerConfig {
     fn validate_topics(&self) -> Result<(), QuicServerConfigError> {
         let mut topics = HashSet::with_capacity(self.topics.len());
         for topic in &self.topics {
+            if communication::TopicId(topic.topic_id.0).is_reserved() {
+                return Err(QuicServerConfigError::ReservedTopic(topic.topic_id));
+            }
             if !topics.insert(topic.topic_id) {
                 return Err(QuicServerConfigError::DuplicateTopic(topic.topic_id));
             }
+        }
+        if self.topics.len() > self.limits.max_topics.get() {
+            return Err(QuicServerConfigError::TooManyTopics {
+                configured: self.topics.len(),
+                maximum: self.limits.max_topics.get(),
+            });
         }
         Ok(())
     }

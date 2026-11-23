@@ -68,6 +68,7 @@ impl DisconnectScenario {
 fn assert_no_subscribers(broker: &mut Broker, topic_id: TopicId) {
     broker
         .publish(Message {
+            sender: None,
             topic_id,
             reliability: Reliability::Reliable,
             payload: Vec::new(),

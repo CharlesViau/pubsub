@@ -19,6 +19,7 @@ const DELIVERY_CACHE_CAPACITY: usize = 16;
 pub fn a_test_server() -> TestServerBuilder {
     TestServerBuilder {
         config: QuicServerConfig {
+            limits: Default::default(),
             authentication: None,
             delivery_batch_size: std::num::NonZeroUsize::new(::relay::DEFAULT_DELIVERY_BATCH_SIZE)
                 .unwrap(),

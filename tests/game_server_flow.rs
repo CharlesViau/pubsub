@@ -1,0 +1,322 @@
+//! The path a game uses end to end: game clients authenticate as players, a
+//! game server connects as a service, and the relay carries traffic between
+//! them while telling the game server who is who.
+
+#[path = "fixtures/game_server_flow/mod.rs"]
+mod fixtures;
+
+use communication::{
+    AuthenticationRejection, ClientId, DisconnectReason, PublishRejection, RequestError,
+    SubscriptionRejection, TopicId, TopicRejection,
+};
+use fixtures::*;
+use std::time::Duration;
+
+#[tokio::test]
+async fn a_delivery_names_the_connection_that_published_it() {
+    let relay = a_relay().build();
+    let mut game_server = relay.service().await;
+    let mut player = relay.player("alice").await;
+    let mut another_player = relay.player("bob").await;
+    game_server.subscribe(A_TOPIC).await.unwrap();
+    for publisher in [&player, &another_player] {
+        game_server
+            .grant_publication(id_of(publisher), A_TOPIC)
+            .await
+            .unwrap();
+    }
+
+    player.publish(A_TOPIC, A_PAYLOAD).await.unwrap();
+    let first_sender = complete(game_server.receive()).await.unwrap().sender;
+    another_player.publish(A_TOPIC, A_PAYLOAD).await.unwrap();
+    let second_sender = complete(game_server.receive()).await.unwrap().sender;
+    let expected = (id_of(&player), id_of(&another_player));
+    relay.close([game_server, player, another_player]).await;
+
+    assert_eq!((first_sender, second_sender), expected);
+}
+
+#[tokio::test]
+async fn a_game_server_learns_who_connects_and_who_leaves() {
+    let relay = a_relay().build();
+    let mut game_server = relay.service().await;
+    game_server.subscribe(TopicId::PRESENCE).await.unwrap();
+
+    let player = relay.player("alice").await;
+    let player_id = id_of(&player);
+    let arrival = next_presence(&mut game_server).await;
+    complete(player.close()).await.unwrap();
+    let departure = next_presence(&mut game_server).await;
+    relay.close([game_server]).await;
+
+    assert_eq!(
+        (arrival, departure),
+        (
+            connected(player_id, "alice"),
+            Presence::Disconnected {
+                client_id: player_id,
+                reason: DisconnectReason::Closed,
+            }
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_presence_subscription_starts_with_the_players_already_connected() {
+    let relay = a_relay().build();
+    let player = relay.player("alice").await;
+    let mut game_server = relay.service().await;
+
+    game_server.subscribe(TopicId::PRESENCE).await.unwrap();
+    let snapshot = next_presence(&mut game_server).await;
+    let expected = connected(id_of(&player), "alice");
+    relay.close([game_server, player]).await;
+
+    assert_eq!(snapshot, expected);
+}
+
+#[tokio::test]
+async fn presence_is_neither_shown_to_players_nor_writable_by_clients() {
+    let relay = a_relay().build();
+    let mut game_server = relay.service().await;
+    let player = relay.player("alice").await;
+
+    let shown_to_player = game_server
+        .subscribe_client(id_of(&player), TopicId::PRESENCE)
+        .await;
+    let forged = game_server.publish(TopicId::PRESENCE, A_PAYLOAD).await;
+    relay.close([game_server, player]).await;
+
+    assert!(matches!(
+        (shown_to_player, forged),
+        (
+            Err(RequestError::SubscriptionRejected(
+                SubscriptionRejection::Unauthorized
+            )),
+            Err(RequestError::PublishRejected(
+                PublishRejection::Unauthorized
+            ))
+        )
+    ));
+}
+
+#[tokio::test]
+async fn a_game_server_creates_and_removes_topics_at_runtime() {
+    let relay = a_relay().without_startup_topics().build();
+    let mut game_server = relay.service().await;
+
+    let before_creation = game_server.subscribe(A_RUNTIME_TOPIC).await;
+    game_server.create_topic(A_RUNTIME_TOPIC).await.unwrap();
+    game_server.subscribe(A_RUNTIME_TOPIC).await.unwrap();
+    game_server
+        .publish(A_RUNTIME_TOPIC, A_PAYLOAD)
+        .await
+        .unwrap();
+    let delivered = complete(game_server.receive()).await.unwrap().topic_id;
+    game_server.remove_topic(A_RUNTIME_TOPIC).await.unwrap();
+    let after_removal = game_server.publish(A_RUNTIME_TOPIC, A_PAYLOAD).await;
+    relay.close([game_server]).await;
+
+    assert!(matches!(
+        (before_creation, delivered, after_removal),
+        (
+            Err(RequestError::SubscriptionRejected(
+                SubscriptionRejection::TopicNotRegistered
+            )),
+            A_RUNTIME_TOPIC,
+            Err(RequestError::PublishRejected(
+                PublishRejection::TopicNotRegistered
+            ))
+        )
+    ));
+}
+
+#[tokio::test]
+async fn players_and_reserved_identifiers_cannot_manage_topics() {
+    let relay = a_relay().build();
+    let mut game_server = relay.service().await;
+    let mut player = relay.player("alice").await;
+
+    let by_player = player.create_topic(A_RUNTIME_TOPIC).await;
+    let reserved = game_server.create_topic(TopicId::DIRECT).await;
+    let removed_by_player = player.remove_topic(A_TOPIC).await;
+    relay.close([game_server, player]).await;
+
+    assert!(matches!(
+        (by_player, reserved, removed_by_player),
+        (
+            Err(RequestError::TopicRejected(TopicRejection::Unauthorized)),
+            Err(RequestError::TopicRejected(TopicRejection::Reserved)),
+            Err(RequestError::TopicRejected(TopicRejection::Unauthorized))
+        )
+    ));
+}
+
+#[tokio::test]
+async fn a_game_server_reaches_one_player_directly() {
+    let relay = a_relay().build();
+    let mut game_server = relay.service().await;
+    let mut player = relay.player("alice").await;
+    let mut bystander = relay.player("bob").await;
+    let player_id = id_of(&player);
+
+    game_server
+        .send_to_client(player_id, A_PAYLOAD)
+        .await
+        .unwrap();
+    let delivery = complete(player.receive()).await.unwrap();
+    let received = (
+        delivery.topic_id,
+        delivery.sender != ClientId::RELAY,
+        delivery.payload.to_vec(),
+    );
+    let from_player = bystander.send_to_client(player_id, A_PAYLOAD).await;
+    relay.close([game_server, player, bystander]).await;
+
+    assert_eq!(received, (TopicId::DIRECT, true, A_PAYLOAD.to_vec()));
+    assert!(matches!(
+        from_player,
+        Err(RequestError::PublishRejected(
+            PublishRejection::Unauthorized
+        ))
+    ));
+}
+
+#[tokio::test]
+async fn a_direct_datagram_reaches_its_player() {
+    let relay = a_relay().build();
+    let mut game_server = relay.service().await;
+    let mut player = relay.player("alice").await;
+
+    game_server
+        .send_to_client_unreliable(id_of(&player), A_PAYLOAD)
+        .await
+        .unwrap();
+    let delivery = complete(player.receive()).await.unwrap();
+    let received = (delivery.topic_id, delivery.payload.to_vec());
+    relay.close([game_server, player]).await;
+
+    assert_eq!(received, (TopicId::DIRECT, A_PAYLOAD.to_vec()));
+}
+
+#[tokio::test]
+async fn a_refreshed_token_keeps_the_session_past_its_first_expiry() {
+    let first_lifetime = Duration::from_millis(700);
+    let relay = a_relay().build();
+    let mut player = relay
+        .player_with_token(&a_token("alice", first_lifetime))
+        .await;
+    let player_id = id_of(&player);
+
+    let refreshed = player
+        .refresh_authentication(&a_token("alice", A_LONG_LIFETIME))
+        .await;
+    tokio::time::sleep(first_lifetime * 2).await;
+    let still_served = player.publish(A_TOPIC, A_PAYLOAD).await;
+    relay.close([player]).await;
+
+    assert_eq!(refreshed.ok(), Some(player_id));
+    assert!(matches!(
+        still_served,
+        Err(RequestError::PublishRejected(
+            PublishRejection::Unauthorized
+        ))
+    ));
+}
+
+#[tokio::test]
+async fn a_session_without_a_refresh_still_ends_when_its_token_expires() {
+    let lifetime = Duration::from_millis(500);
+    let relay = a_relay().build();
+    let mut player = relay.player_with_token(&a_token("alice", lifetime)).await;
+
+    tokio::time::sleep(lifetime * 2).await;
+    let after_expiry = player.publish(A_TOPIC, A_PAYLOAD).await;
+    relay.close([player]).await;
+
+    assert!(matches!(
+        after_expiry,
+        Err(RequestError::AuthenticationExpired)
+    ));
+}
+
+#[tokio::test]
+async fn a_token_for_another_identity_cannot_take_over_the_session() {
+    let relay = a_relay().build();
+    let mut player = relay.player("alice").await;
+
+    let takeover = player
+        .refresh_authentication(&a_token("mallory", A_LONG_LIFETIME))
+        .await;
+    let still_served = player.publish(A_TOPIC, A_PAYLOAD).await;
+    relay.close([player]).await;
+
+    assert!(matches!(
+        (takeover, still_served),
+        (
+            Err(RequestError::AuthenticationRejected(
+                AuthenticationRejection::InvalidCredentials
+            )),
+            Err(RequestError::PublishRejected(
+                PublishRejection::Unauthorized
+            ))
+        )
+    ));
+}
+
+#[tokio::test]
+async fn a_player_beyond_its_publish_rate_is_rejected() {
+    let relay = a_relay().with_player_publish_rate(1, 2).build();
+    let mut game_server = relay.service().await;
+    let mut player = relay.player("alice").await;
+    game_server
+        .grant_publication(id_of(&player), A_TOPIC)
+        .await
+        .unwrap();
+
+    let within_burst = [
+        player.publish(A_TOPIC, A_PAYLOAD).await.is_ok(),
+        player.publish(A_TOPIC, A_PAYLOAD).await.is_ok(),
+    ];
+    let beyond_burst = player.publish(A_TOPIC, A_PAYLOAD).await;
+    let unlimited_service = [
+        game_server.publish(A_TOPIC, A_PAYLOAD).await.is_ok(),
+        game_server.publish(A_TOPIC, A_PAYLOAD).await.is_ok(),
+        game_server.publish(A_TOPIC, A_PAYLOAD).await.is_ok(),
+    ];
+    relay.close([game_server, player]).await;
+
+    assert_eq!((within_burst, unlimited_service), ([true; 2], [true; 3]));
+    assert!(matches!(
+        beyond_burst,
+        Err(RequestError::PublishRejected(PublishRejection::RateLimited))
+    ));
+}
+
+#[tokio::test]
+async fn keep_alives_carry_a_quiet_connection_past_the_idle_timeout() {
+    let idle_timeout = Duration::from_millis(900);
+    let relay = a_relay()
+        .with_liveness(Some(Duration::from_millis(250)), idle_timeout)
+        .build();
+    let mut game_server = relay.service().await;
+
+    tokio::time::sleep(idle_timeout * 3).await;
+    let after_silence = game_server.create_topic(A_RUNTIME_TOPIC).await;
+    relay.close([game_server]).await;
+
+    assert!(after_silence.is_ok(), "{after_silence:?}");
+}
+
+#[tokio::test]
+async fn without_keep_alives_a_quiet_connection_is_dropped() {
+    let idle_timeout = Duration::from_millis(900);
+    let relay = a_relay().with_liveness(None, idle_timeout).build();
+    let mut game_server = relay.service().await;
+
+    tokio::time::sleep(idle_timeout * 3).await;
+    let after_silence = game_server.create_topic(A_RUNTIME_TOPIC).await;
+    relay.close([game_server]).await;
+
+    assert!(after_silence.is_err());
+}

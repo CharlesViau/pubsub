@@ -28,6 +28,7 @@ pub fn an_encoded_delivery() -> Vec<u8> {
         .encode_into(
             Frame::delivery(Delivery {
                 topic_id: TopicId(1),
+                sender: protocol::ClientId::RELAY,
                 reliability: Reliability::Reliable,
                 payload: b"a pending delivery",
             }),

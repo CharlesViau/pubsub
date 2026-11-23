@@ -38,6 +38,7 @@ impl PublicationBrokerBuilder {
     pub fn build(self) -> PublicationBroker {
         let tls = TrustedTls::generate();
         let config = QuicServerConfig {
+            limits: Default::default(),
             authentication: Some(Arc::new(PlayerAuthentication)),
             command_capacity: CAPACITY,
             client_mailbox_capacity: CAPACITY,

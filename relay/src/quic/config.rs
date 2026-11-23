@@ -2,8 +2,10 @@ mod error;
 mod validation;
 
 use super::RequestTimeouts;
+use crate::presence::WirePresenceEncoder;
+pub use crate::request_handler::PublishRateLimit;
 use authentication::AuthenticationGateway;
-use broker::{Broker, TopicId};
+use broker::{Broker, BrokerSettings, TopicId};
 use communication::MessageLimits;
 pub use communication::quic::ConnectionLimits;
 use communication::quic::ServerCommunicationConfig;
@@ -13,6 +15,32 @@ use std::sync::Arc;
 pub use error::QuicServerConfigError;
 
 pub const DEFAULT_DELIVERY_BATCH_SIZE: usize = 16;
+pub const DEFAULT_MAX_TOPICS: usize = 65_536;
+
+/// Limits that protect the relay from its own clients.
+#[derive(Debug, Clone, Copy)]
+pub struct RelayLimits {
+    /// Topics that may exist at once, counting those created at runtime.
+    pub max_topics: NonZeroUsize,
+    /// Pending messages for each service connection. Services receive every
+    /// player's traffic and the presence snapshot, so they usually need far
+    /// more room than a player. `None` uses the client mailbox capacity.
+    pub service_mailbox_capacity: Option<NonZeroUsize>,
+    /// Publications each player connection may submit. `None` is unlimited.
+    /// Services are never limited.
+    pub player_publish_rate: Option<PublishRateLimit>,
+}
+
+impl Default for RelayLimits {
+    fn default() -> Self {
+        Self {
+            max_topics: NonZeroUsize::new(DEFAULT_MAX_TOPICS)
+                .expect("the default topic limit is positive"),
+            service_mailbox_capacity: None,
+            player_publish_rate: None,
+        }
+    }
+}
 
 #[cfg(test)]
 #[path = "../../tests/quic_config.rs"]
@@ -28,6 +56,7 @@ pub struct QuicServerConfig {
     pub connection_limits: ConnectionLimits,
     pub request_timeouts: RequestTimeouts,
     pub message_limits: MessageLimits,
+    pub limits: RelayLimits,
     pub topics: Vec<TopicConfig>,
 }
 
@@ -45,8 +74,25 @@ impl QuicServerConfig {
         }
     }
 
+    pub(super) fn service_mailbox_capacity(&self) -> usize {
+        self.limits
+            .service_mailbox_capacity
+            .unwrap_or(self.client_mailbox_capacity)
+            .get()
+    }
+
     pub(super) fn create_broker(&self) -> Broker {
-        let mut broker = Broker::default();
+        let mut broker = Broker::with_settings(BrokerSettings {
+            first_reserved_topic: Some(TopicId(communication::TopicId::FIRST_RESERVED.0)),
+            direct_topic: Some(TopicId(communication::TopicId::DIRECT.0)),
+            // The presence topic is the relay's own and does not count.
+            max_topics: self.limits.max_topics.get().saturating_add(1),
+            ..BrokerSettings::default()
+        });
+        broker.enable_presence(
+            TopicId(communication::TopicId::PRESENCE.0),
+            Box::new(WirePresenceEncoder),
+        );
         for topic in &self.topics {
             broker.register_topic(topic.topic_id, topic.max_pending_messages.get());
         }

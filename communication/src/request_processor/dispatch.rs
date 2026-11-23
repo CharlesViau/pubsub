@@ -13,6 +13,28 @@ pub(super) async fn respond<Handler: RequestHandler>(
 ) -> Result<Response<Handler::PublicationOutput>, Handler::Error> {
     let response = match packet {
         Packet::Publish(publication) => publication_response(handler.publish(publication).await?),
+        Packet::SendToClient(message) => acknowledge(
+            handler.send_to_client(message).await?,
+            Packet::PublishAccepted,
+            Packet::PublishRejected,
+        ),
+        Packet::CreateTopic(topic) => acknowledge(
+            handler.create_topic(topic).await?,
+            Packet::TopicCreated,
+            Packet::CreateTopicRejected,
+        ),
+        Packet::RemoveTopic(topic) => acknowledge(
+            handler.remove_topic(topic).await?,
+            Packet::TopicRemoved,
+            Packet::RemoveTopicRejected,
+        ),
+        Packet::Authenticate(credentials) => Response {
+            packet: match handler.refresh_authentication(credentials).await? {
+                Ok(client_id) => Packet::AuthenticationAccepted(client_id),
+                Err(rejection) => Packet::AuthenticationRejected(rejection),
+            },
+            publication: None,
+        },
         Packet::Subscribe(topic) => acknowledge(
             handler.subscribe(topic).await?,
             Packet::SubscribeAccepted,

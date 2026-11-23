@@ -1,7 +1,8 @@
 use super::RequestProcessingError;
 use crate::{
-    ClientId, Publication, PublicationPermissionRejection, PublishRejection, SubscriptionRejection,
-    TopicId,
+    AuthenticationRejection, ClientId, Credentials, DirectMessage, Publication,
+    PublicationPermissionRejection, PublishRejection, SubscriptionRejection, TopicId,
+    TopicRejection,
 };
 use std::future::Future;
 
@@ -48,4 +49,40 @@ pub trait RequestHandler: Send + Sync {
         client_id: ClientId,
         topic_id: TopicId,
     ) -> impl Future<Output = Result<Result<(), PublicationPermissionRejection>, Self::Error>> + Send;
+
+    /// Delivers a message to one client. Handlers that do not route direct
+    /// messages keep the default, which treats the request as unsupported.
+    fn send_to_client(
+        &self,
+        message: DirectMessage<'_>,
+    ) -> impl Future<Output = Result<Result<(), PublishRejection>, Self::Error>> + Send {
+        let _ = message;
+        async { Err(RequestProcessingError::UnexpectedRequest.into()) }
+    }
+
+    fn create_topic(
+        &self,
+        topic_id: TopicId,
+    ) -> impl Future<Output = Result<Result<(), TopicRejection>, Self::Error>> + Send {
+        let _ = topic_id;
+        async { Err(RequestProcessingError::UnexpectedRequest.into()) }
+    }
+
+    fn remove_topic(
+        &self,
+        topic_id: TopicId,
+    ) -> impl Future<Output = Result<Result<(), TopicRejection>, Self::Error>> + Send {
+        let _ = topic_id;
+        async { Err(RequestProcessingError::UnexpectedRequest.into()) }
+    }
+
+    /// Renews an established session with a fresh access token.
+    fn refresh_authentication(
+        &self,
+        credentials: Credentials<'_>,
+    ) -> impl Future<Output = Result<Result<ClientId, AuthenticationRejection>, Self::Error>> + Send
+    {
+        let _ = credentials;
+        async { Err(RequestProcessingError::UnexpectedRequest.into()) }
+    }
 }

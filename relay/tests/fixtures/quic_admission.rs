@@ -19,6 +19,7 @@ pub async fn a_listener_with_a_finished_client() -> AdmissionFixture {
     let mut client_endpoint = Endpoint::client(loopback_address()).unwrap();
     client_endpoint.set_default_client_config(tls.client);
     let config = QuicServerConfig {
+        limits: Default::default(),
         authentication: None,
         delivery_batch_size: std::num::NonZeroUsize::new(crate::DEFAULT_DELIVERY_BATCH_SIZE)
             .unwrap(),

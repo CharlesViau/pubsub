@@ -12,7 +12,7 @@ pub fn a_first_extended_payload() -> Vec<u8> {
 
 pub fn first_extended_publication_bytes() -> Vec<u8> {
     let mut bytes = vec![
-        0xff, 0xff, 0, 0, 0xff, 0xff, 8, 136, 142, 152, 168, 192, 224, 128, 129, 1, 0, 196, 230,
+        0xff, 0xff, 0, 0, 0xff, 0xff, 9, 136, 142, 152, 168, 192, 224, 128, 129, 1, 0, 196, 230,
         136, 137, 1, 0, 0xeb, 0xff, 3,
     ];
     bytes.extend_from_slice(&a_first_extended_payload());
@@ -21,7 +21,7 @@ pub fn first_extended_publication_bytes() -> Vec<u8> {
 
 pub fn last_short_publication_bytes() -> Vec<u8> {
     let mut bytes = vec![
-        0xff, 0xfe, 8, 136, 142, 152, 168, 192, 224, 128, 129, 1, 0, 196, 230, 136, 137, 1, 0,
+        0xff, 0xfe, 9, 136, 142, 152, 168, 192, 224, 128, 129, 1, 0, 196, 230, 136, 137, 1, 0,
         0xea, 0xff, 3,
     ];
     bytes.extend_from_slice(&a_maximum_payload());

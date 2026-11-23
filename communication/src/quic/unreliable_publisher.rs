@@ -1,5 +1,5 @@
 use super::QuicConnection;
-use crate::{MessageEncodeError, SendPublicationError, TopicId};
+use crate::{ClientId, MessageEncodeError, SendPublicationError, TopicId};
 use bytes::Bytes;
 use protocol::{ClientProtocol, FrameCodec};
 
@@ -27,6 +27,21 @@ impl UnreliablePublisher {
         self.buffer.clear();
         self.protocol
             .encode_unreliable_publication(topic_id, payload, &mut self.buffer)
+            .map_err(MessageEncodeError::from)?;
+        self.connection
+            .send_datagram(Bytes::copy_from_slice(&self.buffer))?;
+        Ok(())
+    }
+
+    pub(crate) fn send_to_client(
+        &mut self,
+        client_id: ClientId,
+        payload: &[u8],
+    ) -> Result<(), SendPublicationError> {
+        self.connection.ensure_open()?;
+        self.buffer.clear();
+        self.protocol
+            .encode_unreliable_direct_message(client_id, payload, &mut self.buffer)
             .map_err(MessageEncodeError::from)?;
         self.connection
             .send_datagram(Bytes::copy_from_slice(&self.buffer))?;

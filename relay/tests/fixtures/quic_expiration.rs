@@ -68,7 +68,10 @@ async fn expire_delivery(
         connection,
         a_client_id(),
         None,
-        Some(Instant::now() + DELIVERY_LIFETIME),
+        Some(crate::quic::acceptor::PlayerSession {
+            identity: an_authenticated_identity(),
+            expires: Instant::now() + DELIVERY_LIFETIME,
+        }),
     ));
     let waiting_for_batch = !is_ready(&mut serving).await;
     complete(inbox.receive()).await.unwrap().execute(broker);

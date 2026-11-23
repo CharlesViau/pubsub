@@ -25,6 +25,7 @@ async fn an_unreliable_sdk_service_can_publish_after_the_control_admission_deadl
         (
             Packet::Delivery(Delivery {
                 topic_id: publication_topic(),
+                sender: protocol::ClientId(2), // the relay stamps the publishing connection
                 reliability: Reliability::Unreliable,
                 payload: a_payload(),
             }),
@@ -56,11 +57,13 @@ async fn a_granted_player_can_mix_unreliable_and_reliable_publications() {
         (
             Packet::Delivery(Delivery {
                 topic_id: publication_topic(),
+                sender: protocol::ClientId(2), // the relay stamps the publishing connection
                 reliability: Reliability::Unreliable,
                 payload: a_payload()
             }),
             Packet::Delivery(Delivery {
                 topic_id: publication_topic(),
+                sender: protocol::ClientId(2), // the relay stamps the publishing connection
                 reliability: Reliability::Reliable,
                 payload: another_payload()
             }),
@@ -86,7 +89,7 @@ async fn authentication_expiry_stops_a_granted_unreliable_publisher() {
     assert!(matches!(
         (decode_frame(&delivered).frame.packet, closed, rejected),
         (
-            Packet::Delivery(Delivery { topic_id, reliability: Reliability::Unreliable, payload }),
+            Packet::Delivery(Delivery { topic_id, reliability: Reliability::Unreliable, payload, .. }),
             ReceiveError::AuthenticationExpired,
             Err(SendPublicationError::AuthenticationExpired)
         ) if topic_id == publication_topic() && payload == a_payload()

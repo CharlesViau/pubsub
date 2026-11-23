@@ -1,7 +1,6 @@
 use super::subscriptions::a_subscribe_request;
 use super::{BrokerRequestProcessor, request_processor};
 use super::{a_publish_request, a_request_id, another_request_id};
-use crate::fixtures::authentication::ACCESS_TOKEN;
 use crate::fixtures::broker::{BrokerBuilder, a_service_broker};
 use crate::fixtures::broker_task::a_broker_task;
 use crate::fixtures::client::{a_client_id, another_client_id};
@@ -9,8 +8,8 @@ use crate::fixtures::payload::a_payload;
 use crate::fixtures::topic::a_topic_id;
 use broker::{Broker, RunningBroker};
 use protocol::{
-    AuthenticationRejection, AuthenticationRequest, Delivery, Frame, FrameCodec, Packet,
-    PublicationPermissionRejection, PublishRejection, Reliability, SubscriptionRejection,
+    AuthenticationRejection, Delivery, Frame, FrameCodec, Packet, PublicationPermissionRejection,
+    PublishRejection, Reliability, SubscriptionRejection,
 };
 
 pub fn a_request_handler() -> (BrokerRequestProcessor, RunningBroker) {
@@ -51,7 +50,6 @@ pub fn observe_router_broker(broker: &mut Broker) -> ([bool; 2], bool, [bool; 2]
 
 pub fn nonoperational_router_frames() -> Vec<(Packet<'static>, Vec<u8>)> {
     [
-        Packet::Authenticate(AuthenticationRequest::new(ACCESS_TOKEN)),
         Packet::AuthenticationAccepted(protocol::ClientId(a_client_id().0)),
         Packet::AuthenticationRejected(AuthenticationRejection::Required),
         Packet::PublishAccepted,
@@ -70,6 +68,7 @@ pub fn nonoperational_router_frames() -> Vec<(Packet<'static>, Vec<u8>)> {
         Packet::UnsubscribeClientRejected(SubscriptionRejection::Unauthorized),
         Packet::Delivery(Delivery {
             topic_id: protocol::TopicId(a_topic_id().0),
+            sender: protocol::ClientId::RELAY,
             reliability: Reliability::Reliable,
             payload: a_payload(),
         }),

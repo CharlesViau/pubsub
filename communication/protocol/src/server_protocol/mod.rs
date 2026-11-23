@@ -57,6 +57,10 @@ impl ServerProtocol for FrameServerProtocol {
         };
         match request.frame.packet {
             Packet::Publish(_)
+            | Packet::SendToClient(_)
+            | Packet::Authenticate(_)
+            | Packet::CreateTopic(_)
+            | Packet::RemoveTopic(_)
             | Packet::Subscribe(_)
             | Packet::Unsubscribe(_)
             | Packet::SubscribeClient(_)

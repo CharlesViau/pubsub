@@ -1,6 +1,6 @@
 use crate::{
-    ClientId, ClientSubscription, Frame, FrameCodec, Packet, PublicationPermission, Publish,
-    Reliability, RequestId, TopicId,
+    ClientId, ClientSubscription, DirectMessage, Frame, FrameCodec, Packet, PublicationPermission,
+    Publish, Reliability, RequestId, TopicId,
 };
 
 pub fn minimum_server_frame_length() -> usize {
@@ -23,6 +23,13 @@ pub fn minimum_server_frame_length() -> usize {
         Packet::SubscribeClient(subscription),
         Packet::UnsubscribeClient(subscription),
         Packet::AuthenticationAccepted(ClientId(u64::MAX)),
+        Packet::SendToClient(DirectMessage {
+            client_id: ClientId(u64::MAX),
+            reliability: Reliability::Reliable,
+            payload: &[],
+        }),
+        Packet::CreateTopic(TopicId(u32::MAX)),
+        Packet::RemoveTopic(TopicId(u32::MAX)),
     ]
     .into_iter()
     .map(frame_length_with_maximum_request_id)

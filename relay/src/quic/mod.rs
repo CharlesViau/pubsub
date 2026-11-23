@@ -10,8 +10,8 @@ mod server;
 mod traffic;
 
 pub use config::{
-    ConnectionLimits, DEFAULT_DELIVERY_BATCH_SIZE, QuicServerConfig, QuicServerConfigError,
-    TopicConfig,
+    ConnectionLimits, DEFAULT_DELIVERY_BATCH_SIZE, DEFAULT_MAX_TOPICS, PublishRateLimit,
+    QuicServerConfig, QuicServerConfigError, RelayLimits, TopicConfig,
 };
 pub use error::QuicServerError;
 pub use server::QuicServer;

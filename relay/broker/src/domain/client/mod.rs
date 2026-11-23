@@ -84,6 +84,10 @@ impl Client {
         self.identity.as_ref()
     }
 
+    pub(crate) fn role(&self) -> ClientRole {
+        self.role
+    }
+
     pub(crate) fn authorize_subscription_request(&self) -> Result<(), SubscriptionError> {
         if !self.is_connected() {
             return Err(SubscriptionError::ClientNotConnected(self.id));

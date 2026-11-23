@@ -1,6 +1,6 @@
+use super::a_delivery;
 use super::client_protocol::{accepted_replies, rejected_replies, requests_with_reply_kinds};
-use super::{a_delivery, an_access_token};
-use protocol::{AuthenticationRequest, FrameCodec, FrameServerProtocol, Packet};
+use protocol::{FrameCodec, FrameServerProtocol, Packet};
 use std::num::NonZeroUsize;
 
 pub const REQUIRED_CONTROL_FRAME_BYTES: usize = 29;
@@ -38,10 +38,7 @@ pub fn packets_outside_application_requests() -> impl Iterator<Item = Packet<'st
         .into_iter()
         .chain(rejected_replies())
         .map(|(_, packet, _)| packet)
-        .chain([
-            Packet::Delivery(a_delivery().build()),
-            Packet::Authenticate(AuthenticationRequest::new(an_access_token())),
-        ])
+        .chain([Packet::Delivery(a_delivery().build())])
 }
 
 pub fn packets_requiring_authentication() -> impl Iterator<Item = Packet<'static>> {

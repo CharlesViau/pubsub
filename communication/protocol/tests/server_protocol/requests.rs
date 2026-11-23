@@ -25,7 +25,7 @@ fn application_requests_preserve_their_identifiers_and_content() {
 }
 
 #[test]
-fn replies_deliveries_and_authentication_are_not_application_requests() {
+fn replies_and_deliveries_are_not_application_requests() {
     let protocol = a_server_protocol().build();
 
     for packet in packets_outside_application_requests() {

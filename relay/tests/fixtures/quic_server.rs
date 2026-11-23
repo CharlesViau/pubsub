@@ -38,6 +38,7 @@ pub fn a_server_with_a_panicked_broker() -> QuicServer {
 
 pub fn a_message() -> Message {
     Message {
+        sender: None,
         topic_id: a_topic_id(),
         reliability: Reliability::Reliable,
         payload: b"first".to_vec(),
@@ -60,6 +61,7 @@ fn a_topic_id() -> TopicId {
 
 fn a_server_config() -> QuicServerConfig {
     QuicServerConfig {
+        limits: Default::default(),
         authentication: None,
         command_capacity: NonZeroUsize::new(COMMAND_CAPACITY).unwrap(),
         client_mailbox_capacity: NonZeroUsize::new(TOPIC_CAPACITY).unwrap(),

@@ -4,7 +4,7 @@ pub mod quantization;
 mod schema;
 mod server_protocol;
 
-pub const APPLICATION_PROTOCOL: &[u8] = b"pubsub/8";
+pub const APPLICATION_PROTOCOL: &[u8] = b"pubsub/9";
 pub const RESYNCHRONIZATION_REQUIRED_CODE: u32 = 2;
 pub const AUTHENTICATION_EXPIRED_CODE: u32 = 3;
 
@@ -15,9 +15,10 @@ pub use codec::{
     MAX_FRAME_LENGTH_PREFIX_BYTES, MIN_FRAME_LENGTH_PREFIX_BYTES, PROTOCOL_VERSION,
 };
 pub use schema::{
-    AuthenticationRejection, AuthenticationRequest, ClientId, ClientSubscription, Delivery, Frame,
-    Packet, PublicationPermission, PublicationPermissionRejection, Publish, PublishRejection,
-    Reliability, RequestId, SubscriptionRejection, TopicId,
+    AuthenticationRejection, AuthenticationRequest, ClientId, ClientSubscription, ConnectedClient,
+    Delivery, DirectMessage, DisconnectReason, Frame, Packet, PresenceEvent, PublicationPermission,
+    PublicationPermissionRejection, Publish, PublishRejection, Reliability, RequestId,
+    SubscriptionRejection, TopicId, TopicRejection,
 };
 pub use server_protocol::{
     FrameServerProtocol, ServerProtocol, ServerProtocolError, minimum_server_frame_length,

@@ -1,8 +1,8 @@
 use super::{RequestChannel, RequestExchangeError};
 use crate::{ClientId, MessageError, Reliability, TopicId};
 use protocol::{
-    AuthenticationRequest, ClientSubscription, Packet, ProtocolError, PublicationPermission,
-    Publish, ReplyOutcome,
+    AuthenticationRequest, ClientSubscription, DirectMessage, Packet, ProtocolError,
+    PublicationPermission, Publish, ReplyOutcome,
 };
 
 impl RequestChannel {
@@ -31,6 +31,28 @@ impl RequestChannel {
             payload,
         }))
         .await
+    }
+
+    pub async fn send_to_client(
+        &mut self,
+        client_id: ClientId,
+        payload: &[u8],
+        reliability: Reliability,
+    ) -> Result<(), RequestExchangeError> {
+        self.request(Packet::SendToClient(DirectMessage {
+            client_id,
+            reliability,
+            payload,
+        }))
+        .await
+    }
+
+    pub async fn create_topic(&mut self, topic_id: TopicId) -> Result<(), RequestExchangeError> {
+        self.request(Packet::CreateTopic(topic_id)).await
+    }
+
+    pub async fn remove_topic(&mut self, topic_id: TopicId) -> Result<(), RequestExchangeError> {
+        self.request(Packet::RemoveTopic(topic_id)).await
     }
 
     pub async fn subscribe(&mut self, topic_id: TopicId) -> Result<(), RequestExchangeError> {
@@ -108,5 +130,6 @@ fn request_result(outcome: ReplyOutcome) -> Result<Option<ClientId>, RequestExch
         ReplyOutcome::PublicationPermissionRejected(reason) => {
             Err(RequestExchangeError::PublicationPermissionRejected(reason))
         }
+        ReplyOutcome::TopicRejected(reason) => Err(RequestExchangeError::TopicRejected(reason)),
     }
 }

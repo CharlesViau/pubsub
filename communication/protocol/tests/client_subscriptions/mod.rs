@@ -4,10 +4,10 @@ use crate::fixtures::*;
 use protocol::{APPLICATION_PROTOCOL, FrameCodec, PROTOCOL_VERSION};
 
 #[test]
-fn targeted_subscriptions_use_protocol_version_eight() {
+fn targeted_subscriptions_use_protocol_version_nine() {
     assert_eq!(
         (PROTOCOL_VERSION, APPLICATION_PROTOCOL),
-        (8, b"pubsub/8".as_slice())
+        (9, b"pubsub/9".as_slice())
     );
 }
 

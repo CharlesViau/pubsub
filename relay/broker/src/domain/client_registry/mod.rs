@@ -112,13 +112,39 @@ impl ClientRegistry {
         identity: AuthenticatedIdentity,
         max_pending_messages: usize,
         connection: Arc<dyn ClientConnection>,
-    ) {
+    ) -> bool {
         self.register(Client::new_authenticated_with_connection(
             client_id,
             identity,
             max_pending_messages,
             connection,
-        ));
+        ))
+    }
+
+    /// Connected clients that authenticated as players, with their identity.
+    pub(crate) fn authenticated_clients(
+        &self,
+    ) -> impl Iterator<Item = (ClientId, &AuthenticatedIdentity)> {
+        self.clients
+            .values()
+            .filter(|client| client.is_connected())
+            .filter_map(|client| Some((client.id(), client.authenticated_identity()?)))
+    }
+
+    pub(crate) fn role(&self, client_id: ClientId) -> Option<ClientRole> {
+        self.clients.get(&client_id).map(Client::role)
+    }
+
+    pub(crate) fn is_subscribed(&self, client_id: ClientId, topic_id: TopicId) -> bool {
+        self.clients
+            .get(&client_id)
+            .is_some_and(|client| client.subscribed_topic_ids().any(|id| id == topic_id))
+    }
+
+    pub(crate) fn revoke_publication_for_all(&mut self, topic_id: TopicId) {
+        for client in self.clients.values_mut() {
+            client.revoke_publication(topic_id);
+        }
     }
 
     pub(crate) fn authorize_publication_request(

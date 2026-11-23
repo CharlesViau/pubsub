@@ -1,12 +1,15 @@
-use ::relay::{ConnectionLimits, DEFAULT_DELIVERY_BATCH_SIZE, RequestTimeouts};
+use ::relay::{ConnectionLimits, DEFAULT_DELIVERY_BATCH_SIZE, DEFAULT_MAX_TOPICS, RequestTimeouts};
 use clap::{Arg, ArgAction, Command, value_parser};
 use std::net::SocketAddr;
-use std::num::{NonZeroU64, NonZeroUsize};
+use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 use std::path::PathBuf;
 
 const DEFAULT_BIND_ADDRESS: &str = "127.0.0.1:5000";
 const DEFAULT_COMMAND_CAPACITY: &str = "256";
 const DEFAULT_MAILBOX_CAPACITY: &str = "256";
+const DEFAULT_SERVICE_MAILBOX_CAPACITY: &str = "4096";
+const DEFAULT_KEEP_ALIVE_SECS: &str = "10";
+const DEFAULT_IDLE_TIMEOUT_SECS: &str = "30";
 const DEFAULT_TOPIC_CAPACITY: &str = "256";
 const DEFAULT_MAX_CONNECTIONS: &str = "1024";
 const DEFAULT_DELIVERY_CACHE_CAPACITY: &str = "1024";
@@ -22,6 +25,39 @@ pub(super) fn server_command() -> Command {
         .args(capacity_arguments())
         .args(connection_budget_arguments())
         .args(request_timeout_arguments())
+        .args(liveness_arguments())
+        .args(player_limit_arguments())
+}
+
+fn liveness_arguments() -> [Arg; 2] {
+    [
+        timeout_argument(
+            "keep-alive-secs",
+            DEFAULT_KEEP_ALIVE_SECS,
+            "Silence after which the server pings a connection; must be below the idle timeout",
+        ),
+        timeout_argument(
+            "idle-timeout-secs",
+            DEFAULT_IDLE_TIMEOUT_SECS,
+            "Silence after which a connection is considered lost",
+        ),
+    ]
+}
+
+fn player_limit_arguments() -> [Arg; 2] {
+    [
+        Arg::new("player-publish-rate")
+            .long("player-publish-rate")
+            .value_name("PER_SECOND")
+            .value_parser(value_parser!(NonZeroU32))
+            .help("Publications per second each player may submit; unlimited when omitted"),
+        Arg::new("player-publish-burst")
+            .long("player-publish-burst")
+            .value_name("COUNT")
+            .value_parser(value_parser!(NonZeroU32))
+            .requires("player-publish-rate")
+            .help("Publications a player may submit at once; defaults to the per-second rate"),
+    ]
 }
 
 fn authentication_arguments() -> [Arg; 3] {
@@ -62,10 +98,9 @@ fn connection_arguments() -> [Arg; 5] {
         Arg::new("topic")
             .long("topic")
             .value_name("ID")
-            .required(true)
             .action(ArgAction::Append)
             .value_parser(value_parser!(u32))
-            .help("Register a topic; repeat for additional topics"),
+            .help("Register a topic at startup; repeat for more. Services can also create topics at runtime"),
     ]
 }
 
@@ -93,8 +128,18 @@ fn pem_file(name: &'static str, help: &'static str) -> Arg {
         .help(help)
 }
 
-fn capacity_arguments() -> [Arg; 7] {
+fn capacity_arguments() -> [Arg; 9] {
     [
+        capacity(
+            "service-mailbox-capacity",
+            DEFAULT_SERVICE_MAILBOX_CAPACITY,
+            "Pending messages per service; should exceed --max-connections so a presence snapshot fits",
+        ),
+        capacity(
+            "max-topics",
+            DEFAULT_MAX_TOPICS.to_string(),
+            "Topics that may exist at once, including those created at runtime",
+        ),
         capacity(
             "command-capacity",
             DEFAULT_COMMAND_CAPACITY,

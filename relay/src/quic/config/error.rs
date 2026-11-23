@@ -9,6 +9,16 @@ pub enum QuicServerConfigError {
     CommandCapacityTooLarge { configured: usize, maximum: usize },
     #[error("topic {0:?} is configured more than once")]
     DuplicateTopic(TopicId),
+    #[error("topic {0:?} is reserved for the relay")]
+    ReservedTopic(TopicId),
+    #[error("{configured} topics are configured, but the topic limit is {maximum}")]
+    TooManyTopics { configured: usize, maximum: usize },
+    #[error("the keep-alive interval must be positive")]
+    InvalidKeepAliveInterval,
+    #[error("the idle timeout must be positive and representable in QUIC")]
+    InvalidIdleTimeout,
+    #[error("the keep-alive interval must be shorter than the idle timeout")]
+    KeepAliveNotBelowIdleTimeout,
     #[error(
         "the frame limit is {configured} bytes, but control frames and minimum publications require {minimum}"
     )]
@@ -53,6 +63,13 @@ impl From<ServerCommunicationConfigError> for QuicServerConfigError {
             },
             ServerCommunicationConfigError::ReceiveWindowTooLarge(window) => {
                 Self::ReceiveWindowTooLarge(window)
+            }
+            ServerCommunicationConfigError::InvalidKeepAliveInterval => {
+                Self::InvalidKeepAliveInterval
+            }
+            ServerCommunicationConfigError::InvalidIdleTimeout => Self::InvalidIdleTimeout,
+            ServerCommunicationConfigError::KeepAliveNotBelowIdleTimeout => {
+                Self::KeepAliveNotBelowIdleTimeout
             }
             ServerCommunicationConfigError::InvalidFirstRequestTimeout => {
                 Self::InvalidFirstRequestTimeout

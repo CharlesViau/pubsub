@@ -1,12 +1,14 @@
 use super::command::server_command;
-use ::relay::{ConnectionLimits, QuicServerConfig, RequestTimeouts, TopicConfig};
+use ::relay::{
+    ConnectionLimits, PublishRateLimit, QuicServerConfig, RelayLimits, RequestTimeouts, TopicConfig,
+};
 use authentication::OidcConfig;
 use broker::TopicId;
 use clap::{ArgMatches, error::ErrorKind};
 use communication::MessageLimits;
 use std::ffi::OsString;
 use std::net::SocketAddr;
-use std::num::{NonZeroU64, NonZeroUsize};
+use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -48,12 +50,19 @@ fn oidc_config(matches: &ArgMatches) -> Option<OidcConfig> {
 
 fn server_config(matches: &ArgMatches) -> Result<QuicServerConfig, clap::Error> {
     let config = QuicServerConfig {
+        limits: RelayLimits {
+            max_topics: value(matches, "max-topics"),
+            service_mailbox_capacity: Some(value(matches, "service-mailbox-capacity")),
+            player_publish_rate: player_publish_rate(matches),
+        },
         authentication: None,
         delivery_batch_size: value(matches, "delivery-batch-size"),
         connection_limits: ConnectionLimits {
             receive_window_bytes: value(matches, "receive-window-bytes"),
             send_window_bytes: value(matches, "send-window-bytes"),
             datagram_receive_buffer_bytes: value(matches, "datagram-receive-buffer-bytes"),
+            keep_alive_interval: Some(duration(matches, "keep-alive-secs")),
+            idle_timeout: Some(duration(matches, "idle-timeout-secs")),
         },
         request_timeouts: RequestTimeouts {
             first_request: duration(matches, "first-request-timeout-secs"),
@@ -72,10 +81,22 @@ fn server_config(matches: &ArgMatches) -> Result<QuicServerConfig, clap::Error> 
     Ok(config)
 }
 
+fn player_publish_rate(matches: &ArgMatches) -> Option<PublishRateLimit> {
+    let per_second = *matches.get_one::<NonZeroU32>("player-publish-rate")?;
+    Some(PublishRateLimit {
+        per_second,
+        burst: matches
+            .get_one::<NonZeroU32>("player-publish-burst")
+            .copied()
+            .unwrap_or(per_second),
+    })
+}
+
 fn registered_topics(matches: &ArgMatches) -> Vec<TopicConfig> {
     matches
         .get_many::<u32>("topic")
-        .expect("topics are required")
+        .into_iter()
+        .flatten()
         .map(|&topic_id| TopicConfig {
             topic_id: TopicId(topic_id),
             max_pending_messages: value(matches, "topic-capacity"),

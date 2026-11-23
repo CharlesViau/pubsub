@@ -12,6 +12,12 @@ pub enum ServerCommunicationConfigError {
     SendWindowTooSmall { configured: usize, minimum: usize },
     #[error("the receive window of {0} bytes exceeds QUIC's representable limit")]
     ReceiveWindowTooLarge(usize),
+    #[error("the keep-alive interval must be positive")]
+    InvalidKeepAliveInterval,
+    #[error("the idle timeout must be positive and representable in QUIC")]
+    InvalidIdleTimeout,
+    #[error("the keep-alive interval must be shorter than the idle timeout")]
+    KeepAliveNotBelowIdleTimeout,
     #[error("the first request timeout must be positive and representable as a deadline")]
     InvalidFirstRequestTimeout,
     #[error("the frame completion timeout must be positive and representable as a deadline")]

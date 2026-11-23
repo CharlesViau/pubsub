@@ -113,6 +113,7 @@ impl ChurnDelivery {
         validate_delivery(
             Delivery {
                 topic_id: self.topic,
+                sender: communication::ClientId::RELAY,
                 reliability: self.reliability,
                 payload: &self.bytes,
             },

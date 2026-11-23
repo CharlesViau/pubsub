@@ -4,8 +4,8 @@ use super::client_connection::QuicClientConnection;
 use super::config::QuicServerConfig;
 use super::delivery_encoding_cache::DeliveryEncodingCache;
 use super::{ClientError, requests};
-use crate::request_handler::BrokerRequestHandler;
-use authentication::AuthenticationGateway;
+use crate::request_handler::{BrokerRequestHandler, PublishRateLimit, SessionRefresher};
+use authentication::{AuthenticatedIdentity, AuthenticationGateway};
 use broker::commands::{ConnectClient, Disconnect};
 use broker::{BrokerHandle, Client, ClientId, ClientRole};
 use communication::quic::{self, CloseReason, IncomingRequests};
@@ -13,6 +13,7 @@ use communication::{MessageLimits, RequestProcessor};
 use std::future::Future;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
+use tokio::sync::watch;
 use tokio::time::Instant;
 
 #[cfg(test)]
@@ -27,6 +28,8 @@ pub(super) struct ClientAcceptor {
     delivery_cache: Arc<DeliveryEncodingCache>,
     message_limits: MessageLimits,
     client_mailbox_capacity: usize,
+    service_mailbox_capacity: usize,
+    player_publish_rate: Option<PublishRateLimit>,
     delivery_batch_size: NonZeroUsize,
     request_timeouts: RequestTimeouts,
     authentication: Option<Arc<dyn AuthenticationGateway>>,
@@ -42,6 +45,8 @@ impl ClientAcceptor {
             )),
             message_limits: config.message_limits,
             client_mailbox_capacity: config.client_mailbox_capacity.get(),
+            service_mailbox_capacity: config.service_mailbox_capacity(),
+            player_publish_rate: config.limits.player_publish_rate,
             delivery_batch_size: config.delivery_batch_size,
             request_timeouts: config.request_timeouts,
             authentication: config.authentication.clone(),
@@ -86,10 +91,10 @@ impl ClientAcceptor {
         client_id: ClientId,
         admission: ConnectionAdmission,
     ) -> Result<(), ClientError> {
-        let (requests, expires) = self
+        let (requests, session) = self
             .complete_admission(connection, client_id, admission)
             .await?;
-        self.serve_until_expiration(connection, client_id, requests, expires)
+        self.serve_until_expiration(connection, client_id, requests, session)
             .await
     }
 
@@ -98,13 +103,13 @@ impl ClientAcceptor {
         connection: &Arc<QuicClientConnection>,
         client_id: ClientId,
         admission: ConnectionAdmission,
-    ) -> Result<(Option<IncomingRequests>, Option<Instant>), ClientError> {
+    ) -> Result<(Option<IncomingRequests>, Option<PlayerSession>), ClientError> {
         match admission {
             ConnectionAdmission::VerifiedService => {
                 self.register_client(Client::new_with_connection(
                     client_id,
                     ClientRole::Service,
-                    self.client_mailbox_capacity,
+                    self.service_mailbox_capacity,
                     connection.clone(),
                 ))
                 .await?;
@@ -114,7 +119,11 @@ impl ClientAcceptor {
                 let expires = player.expiration_deadline()?;
                 self.complete_player_admission(connection, client_id, &mut player, expires)
                     .await?;
-                Ok((Some(player.requests), Some(expires)))
+                let session = PlayerSession {
+                    identity: player.identity,
+                    expires,
+                };
+                Ok((Some(player.requests), Some(session)))
             }
         }
     }
@@ -166,9 +175,9 @@ impl ClientAcceptor {
         connection: &QuicClientConnection,
         client_id: ClientId,
         requests: Option<IncomingRequests>,
-        expires: Option<Instant>,
+        session: Option<PlayerSession>,
     ) -> Result<(), ClientError> {
-        let handler = self.request_processor(client_id);
+        let (handler, expiry) = self.request_processor(client_id, session);
         let receiving = requests::handle_requests(
             connection.connection(),
             &handler,
@@ -199,7 +208,7 @@ impl ClientAcceptor {
         tokio::pin!(serving);
         tokio::select! {
             biased;
-            _ = wait_for_expiration(expires) => {
+            _ = wait_for_expiration(expiry) => {
                 connection.connection().close_with_reason(CloseReason::AuthenticationExpired);
                 Err(ClientError::AuthenticationExpired)
             }
@@ -207,24 +216,64 @@ impl ClientAcceptor {
         }
     }
 
+    /// Builds the request handler for one connection, together with the
+    /// receiver that reports when a player session expires.
     fn request_processor(
         &self,
         client_id: ClientId,
-    ) -> RequestProcessor<BrokerRequestHandler<BrokerHandle, BrokerHandle>> {
-        let handler = BrokerRequestHandler::new(
+        session: Option<PlayerSession>,
+    ) -> (
+        RequestProcessor<BrokerRequestHandler<BrokerHandle, BrokerHandle>>,
+        Option<watch::Receiver<Instant>>,
+    ) {
+        let mut handler = BrokerRequestHandler::new(
             self.broker_handle.clone(),
             self.broker_handle.clone(),
             self.broker_handle.clone(),
             client_id,
-        );
-        RequestProcessor::new(handler, self.message_limits)
+        )
+        .with_control(self.broker_handle.clone());
+        let mut expiry = None;
+        if let Some(session) = session {
+            if let Some(limit) = self.player_publish_rate {
+                handler = handler.with_publish_rate(limit);
+            }
+            expiry = Some(match &self.authentication {
+                Some(gateway) => {
+                    let (refresher, expiry) =
+                        SessionRefresher::new(gateway.clone(), session.identity, session.expires);
+                    handler = handler.with_session(refresher);
+                    expiry
+                }
+                None => watch::channel(session.expires).1,
+            });
+        }
+        (RequestProcessor::new(handler, self.message_limits), expiry)
     }
 }
 
-async fn wait_for_expiration(deadline: Option<Instant>) {
-    match deadline {
-        Some(deadline) => tokio::time::sleep_until(deadline).await,
-        None => std::future::pending().await,
+/// What the relay remembers about an admitted player for token refreshes.
+struct PlayerSession {
+    identity: AuthenticatedIdentity,
+    expires: Instant,
+}
+
+/// Completes when the session's latest deadline passes. A refresh moves the
+/// deadline; if the refresher is gone the last deadline stands.
+async fn wait_for_expiration(expiry: Option<watch::Receiver<Instant>>) {
+    let Some(mut expiry) = expiry else {
+        return std::future::pending().await;
+    };
+    loop {
+        let deadline = *expiry.borrow_and_update();
+        tokio::select! {
+            _ = tokio::time::sleep_until(deadline) => return,
+            changed = expiry.changed() => {
+                if changed.is_err() {
+                    return tokio::time::sleep_until(deadline).await;
+                }
+            }
+        }
     }
 }
 

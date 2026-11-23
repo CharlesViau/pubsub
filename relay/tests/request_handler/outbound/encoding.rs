@@ -28,6 +28,7 @@ fn a_reliable_message_encodes_as_an_unsolicited_delivery() {
                 request_id: RequestId::UNSOLICITED,
                 packet: Packet::Delivery(Delivery {
                     topic_id: TopicId(another_topic_id().0),
+                    sender: protocol::ClientId::RELAY,
                     reliability: Reliability::Reliable,
                     payload: an_opaque_payload(),
                 }),
@@ -55,6 +56,7 @@ fn an_unreliable_message_keeps_its_reliability_on_the_wire() {
                 request_id: RequestId::UNSOLICITED,
                 packet: Packet::Delivery(Delivery {
                     topic_id: TopicId(a_topic_id().0),
+                    sender: protocol::ClientId::RELAY,
                     reliability: Reliability::Unreliable,
                     payload: a_payload(),
                 }),
@@ -82,6 +84,7 @@ fn a_delivery_is_appended_without_replacing_existing_output() {
                 request_id: RequestId::UNSOLICITED,
                 packet: Packet::Delivery(Delivery {
                     topic_id: TopicId(a_topic_id().0),
+                    sender: protocol::ClientId::RELAY,
                     reliability: Reliability::Reliable,
                     payload: a_payload(),
                 }),
@@ -121,6 +124,7 @@ fn an_oversized_delivery_preserves_output_and_can_retry_the_same_shared_message(
                 request_id: RequestId::UNSOLICITED,
                 packet: Packet::Delivery(Delivery {
                     topic_id: TopicId(a_topic_id().0),
+                    sender: protocol::ClientId::RELAY,
                     reliability: Reliability::Reliable,
                     payload: an_opaque_payload(),
                 }),

@@ -10,7 +10,7 @@ pub use error::RequestProcessingError;
 pub use handler::RequestHandler;
 
 use crate::MessageLimits;
-use protocol::{Frame, FrameServerProtocol, ServerProtocol};
+use protocol::{Frame, FrameServerProtocol, Packet, ServerProtocol};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct ProcessedRequest<PublicationOutput> {
@@ -43,11 +43,18 @@ impl<Handler: RequestHandler> RequestProcessor<Handler> {
         &self,
         input: &[u8],
     ) -> Result<Option<Handler::PublicationOutput>, Handler::Error> {
-        let publication = self
+        let request = self
             .protocol
-            .decode_unreliable_publication(input)
+            .decode_unreliable_request(input)
             .map_err(RequestProcessingError::from)?;
-        Ok(self.handler.publish(publication).await?.ok())
+        match request {
+            Packet::Publish(publication) => Ok(self.handler.publish(publication).await?.ok()),
+            Packet::SendToClient(message) => {
+                let _ = self.handler.send_to_client(message).await?;
+                Ok(None)
+            }
+            _ => Err(RequestProcessingError::UnexpectedRequest.into()),
+        }
     }
 }
 

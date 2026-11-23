@@ -5,7 +5,8 @@ pub use error::ProtocolError;
 pub use reply::{ReplyKind, ReplyOutcome};
 
 use crate::{
-    Delivery, EncodeError, Frame, FrameCodec, Packet, Publish, Reliability, RequestId, TopicId,
+    ClientId, Delivery, DirectMessage, EncodeError, Frame, FrameCodec, Packet, Publish,
+    Reliability, RequestId, TopicId,
 };
 
 pub struct ClientProtocol {
@@ -36,6 +37,23 @@ impl ClientProtocol {
             RequestId::UNSOLICITED,
             Packet::Publish(Publish {
                 topic_id,
+                reliability: Reliability::Unreliable,
+                payload,
+            }),
+            output,
+        )
+    }
+
+    pub fn encode_unreliable_direct_message(
+        &self,
+        client_id: ClientId,
+        payload: &[u8],
+        output: &mut Vec<u8>,
+    ) -> Result<(), EncodeError> {
+        self.encode_request(
+            RequestId::UNSOLICITED,
+            Packet::SendToClient(DirectMessage {
+                client_id,
                 reliability: Reliability::Unreliable,
                 payload,
             }),

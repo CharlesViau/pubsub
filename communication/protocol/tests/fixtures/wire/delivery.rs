@@ -1,25 +1,25 @@
 use super::encoded_frame::EncodedFrameBuilder;
 use super::samples::SHORT_PREFIX_BYTES;
 
-const RELIABILITY_OFFSET: usize = 10;
+const RELIABILITY_OFFSET: usize = 11;
 const PAYLOAD_LENGTH_OFFSET: usize = RELIABILITY_OFFSET + size_of::<u8>();
 const PAYLOAD_OFFSET: usize = PAYLOAD_LENGTH_OFFSET + size_of::<u8>();
 const UNKNOWN_RELIABILITY: u8 = 127;
 
 pub fn reliable_delivery_bytes() -> Vec<u8> {
     vec![
-        0, 15, 8, 0, 9, 196, 230, 136, 137, 1, 0, 5, b'f', b'i', b'r', b's', b't',
+        0, 16, 9, 0, 9, 196, 230, 136, 137, 1, 0, 0, 5, b'f', b'i', b'r', b's', b't',
     ]
 }
 
 pub fn unreliable_delivery_bytes() -> Vec<u8> {
     vec![
-        0, 15, 8, 0, 9, 196, 230, 136, 137, 1, 1, 5, b'f', b'i', b'r', b's', b't',
+        0, 16, 9, 0, 9, 196, 230, 136, 137, 1, 0, 1, 5, b'f', b'i', b'r', b's', b't',
     ]
 }
 
 pub fn empty_delivery_bytes() -> Vec<u8> {
-    vec![0, 10, 8, 0, 9, 196, 230, 136, 137, 1, 0, 0]
+    vec![0, 11, 9, 0, 9, 196, 230, 136, 137, 1, 0, 0, 0]
 }
 
 pub fn an_encoded_delivery() -> EncodedFrameBuilder {

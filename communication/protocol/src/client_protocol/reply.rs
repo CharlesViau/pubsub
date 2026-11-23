@@ -1,7 +1,7 @@
 use super::{ProtocolError, validate_request_id};
 use crate::{
     AuthenticationRejection, ClientId, Frame, Packet, PublicationPermissionRejection,
-    PublishRejection, RequestId, SubscriptionRejection,
+    PublishRejection, RequestId, SubscriptionRejection, TopicRejection,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,19 +14,23 @@ pub enum ReplyKind {
     ClientUnsubscription,
     PublicationGrant,
     PublicationRevocation,
+    TopicCreation,
+    TopicRemoval,
 }
 
 impl ReplyKind {
     pub fn for_request(packet: Packet<'_>) -> Result<Self, ProtocolError> {
         match packet {
             Packet::Authenticate(_) => Ok(Self::Authentication),
-            Packet::Publish(_) => Ok(Self::Publication),
+            Packet::Publish(_) | Packet::SendToClient(_) => Ok(Self::Publication),
             Packet::Subscribe(_) => Ok(Self::Subscription),
             Packet::Unsubscribe(_) => Ok(Self::Unsubscription),
             Packet::SubscribeClient(_) => Ok(Self::ClientSubscription),
             Packet::UnsubscribeClient(_) => Ok(Self::ClientUnsubscription),
             Packet::GrantPublication(_) => Ok(Self::PublicationGrant),
             Packet::RevokePublication(_) => Ok(Self::PublicationRevocation),
+            Packet::CreateTopic(_) => Ok(Self::TopicCreation),
+            Packet::RemoveTopic(_) => Ok(Self::TopicRemoval),
             _ => Err(ProtocolError::UnexpectedPacket),
         }
     }
@@ -40,6 +44,7 @@ pub enum ReplyOutcome {
     PublishRejected(PublishRejection),
     SubscriptionRejected(SubscriptionRejection),
     PublicationPermissionRejected(PublicationPermissionRejection),
+    TopicRejected(TopicRejection),
 }
 
 pub(super) fn validate_reply(
@@ -58,9 +63,9 @@ pub(super) fn validate_reply(
         | (ReplyKind::ClientSubscription, Packet::ClientSubscribed)
         | (ReplyKind::ClientUnsubscription, Packet::ClientUnsubscribed)
         | (ReplyKind::PublicationGrant, Packet::PublicationGranted)
-        | (ReplyKind::PublicationRevocation, Packet::PublicationRevoked) => {
-            Ok(ReplyOutcome::Accepted)
-        }
+        | (ReplyKind::PublicationRevocation, Packet::PublicationRevoked)
+        | (ReplyKind::TopicCreation, Packet::TopicCreated)
+        | (ReplyKind::TopicRemoval, Packet::TopicRemoved) => Ok(ReplyOutcome::Accepted),
         (ReplyKind::Authentication, Packet::AuthenticationRejected(reason))
         | (_, Packet::AuthenticationRejected(reason @ AuthenticationRejection::Required)) => {
             Ok(ReplyOutcome::AuthenticationRejected(reason))
@@ -77,6 +82,10 @@ pub(super) fn validate_reply(
         (ReplyKind::PublicationGrant, Packet::GrantPublicationRejected(reason))
         | (ReplyKind::PublicationRevocation, Packet::RevokePublicationRejected(reason)) => {
             Ok(ReplyOutcome::PublicationPermissionRejected(reason))
+        }
+        (ReplyKind::TopicCreation, Packet::CreateTopicRejected(reason))
+        | (ReplyKind::TopicRemoval, Packet::RemoveTopicRejected(reason)) => {
+            Ok(ReplyOutcome::TopicRejected(reason))
         }
         _ => Err(ProtocolError::UnexpectedPacket),
     }

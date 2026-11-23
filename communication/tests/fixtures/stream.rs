@@ -113,6 +113,7 @@ pub fn a_second_encoded_delivery() -> Vec<u8> {
         .encode_into(
             protocol::Frame::delivery(protocol::Delivery {
                 topic_id: protocol::TopicId(2),
+                sender: protocol::ClientId::RELAY,
                 reliability: protocol::Reliability::Reliable,
                 payload: b"the following delivery",
             }),
