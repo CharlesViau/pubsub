@@ -1,0 +1,23 @@
+[package]
+name = "protocol"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+postcard = { version = "1.1.3", default-features = false, features = ["use-std"] }
+serde = { version = "1", features = ["derive"] }
+serde_bytes = "0.11"
+thiserror = "2"
+
+[dev-dependencies]
+criterion = { version = "0.5.1", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "quantization"
+path = "tests/benchmarks/quantization.rs"
+harness = false
+
+[[bench]]
+name = "frame_codec"
+path = "tests/benchmarks/frame_codec.rs"
+harness = false

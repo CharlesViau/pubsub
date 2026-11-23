@@ -1,0 +1,24 @@
+mod messaging;
+pub mod quic;
+mod relay_connection;
+mod request_processor;
+
+#[cfg(test)]
+#[path = "../tests/mod.rs"]
+mod tests;
+
+pub use messaging::{
+    DeliveryEncoder, MessageDecodeError, MessageEncodeError, MessageError, MessageLimits,
+};
+pub use protocol::{
+    AuthenticationRejection, AuthenticationRequest as Credentials, ClientId, Delivery,
+    PublicationPermissionRejection, Publish as Publication, PublishRejection, Reliability,
+    SubscriptionRejection, TopicId,
+};
+pub use relay_connection::{
+    CloseError, ConnectError, ReceiveError, RelayConnection, RelayConnectionConfig, RelayReceiver,
+    RelaySender, RequestError, SendPublicationError,
+};
+pub use request_processor::{
+    ProcessedRequest, RequestHandler, RequestProcessingError, RequestProcessor,
+};

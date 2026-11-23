@@ -25,13 +25,54 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Check Rust toolchain
+        id: toolchain
+        shell: pwsh
+        run: |
+          $channel = Select-String -LiteralPath rust-toolchain.toml -Pattern '^\s*channel\s*=\s*"(\d+\.\d+\.\d+)"\s*$'
+          if ($channel.Count -ne 1) {
+            throw 'rust-toolchain.toml must pin one exact Rust version'
+          }
+          $version = $channel.Matches[0].Groups[1].Value
+          $expectedBase = "FROM rust:$version-slim-bookworm AS build"
+          if ((Get-Content -LiteralPath Dockerfile) -cnotcontains $expectedBase) {
+            throw "Dockerfile must use the pinned Rust version: $expectedBase"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
       - name: Install Rust
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
-          toolchain: 1.99.1
+          toolchain: ${{ steps.toolchain.outputs.version }}
           components: rustfmt, clippy
       - name: Check formatting
         run: cargo fmt --all -- --check
+      - name: Check crate boundaries
+        shell: pwsh
+        run: |
+          $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Cargo metadata failed' }
+          $allowed = @{
+            authentication = @()
+            broker = @('authentication')
+            protocol = @()
+            transport = @()
+            communication = @('protocol', 'transport')
+            relay = @('authentication', 'broker', 'communication')
+            pubsub = @('authentication', 'broker', 'communication', 'relay')
+          }
+          foreach ($package in $metadata.packages) {
+            if (-not $allowed.ContainsKey($package.name)) { continue }
+            foreach ($dependency in $package.dependencies) {
+              if ($dependency.kind -eq 'dev' -or $dependency.name -notin $metadata.packages.name) { continue }
+              if ($dependency.name -notin $allowed[$package.name]) {
+                throw "Forbidden dependency: $($package.name) -> $($dependency.name)"
+              }
+            }
+          }
+      - name: Check authentication without OIDC
+        run: cargo check -p authentication --no-default-features --lib --locked
+      - name: Check broker independently
+        run: cargo check -p broker --all-targets --locked
       - name: Run tests
         run: cargo test --workspace --locked
       - name: Run Clippy

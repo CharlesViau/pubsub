@@ -1,0 +1,8 @@
+[package]
+name = "tls-fixtures"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }

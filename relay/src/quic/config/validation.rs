@@ -1,0 +1,36 @@
+use super::{QuicServerConfig, QuicServerConfigError};
+use std::collections::HashSet;
+
+impl QuicServerConfig {
+    pub fn validate(&self) -> Result<(), QuicServerConfigError> {
+        self.validate_broker_settings()?;
+        self.communication_config().validate().map_err(Into::into)
+    }
+
+    pub(in crate::quic) fn validate_broker_settings(&self) -> Result<(), QuicServerConfigError> {
+        self.validate_command_capacity()?;
+        self.validate_topics()
+    }
+
+    fn validate_command_capacity(&self) -> Result<(), QuicServerConfigError> {
+        let configured = self.command_capacity.get();
+        let maximum = tokio::sync::Semaphore::MAX_PERMITS;
+        if configured > maximum {
+            return Err(QuicServerConfigError::CommandCapacityTooLarge {
+                configured,
+                maximum,
+            });
+        }
+        Ok(())
+    }
+
+    fn validate_topics(&self) -> Result<(), QuicServerConfigError> {
+        let mut topics = HashSet::with_capacity(self.topics.len());
+        for topic in &self.topics {
+            if !topics.insert(topic.topic_id) {
+                return Err(QuicServerConfigError::DuplicateTopic(topic.topic_id));
+            }
+        }
+        Ok(())
+    }
+}

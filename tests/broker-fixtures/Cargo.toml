@@ -1,0 +1,10 @@
+[package]
+name = "broker-fixtures"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+authentication = { path = "../../authentication", default-features = false }
+broker = { path = "../../relay/broker" }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }

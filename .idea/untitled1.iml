@@ -2,21 +2,25 @@
 <module type="EMPTY_MODULE" version="4">
   <component name="NewModuleRootManager">
     <content url="file://$MODULE_DIR$">
-      <sourceFolder url="file://$MODULE_DIR$/pubsub/src" isTestSource="false" />
-      <sourceFolder url="file://$MODULE_DIR$/pubsub/tests" isTestSource="true" />
       <sourceFolder url="file://$MODULE_DIR$/src" isTestSource="false" />
-      <sourceFolder url="file://$MODULE_DIR$/broker/benches" isTestSource="true" />
-      <sourceFolder url="file://$MODULE_DIR$/broker/src" isTestSource="false" />
-      <sourceFolder url="file://$MODULE_DIR$/broker/tests" isTestSource="true" />
-      <sourceFolder url="file://$MODULE_DIR$/protocol/src" isTestSource="false" />
-      <sourceFolder url="file://$MODULE_DIR$/protocol/tests" isTestSource="true" />
-      <sourceFolder url="file://$MODULE_DIR$/server/src" isTestSource="false" />
-      <sourceFolder url="file://$MODULE_DIR$/server/tests" isTestSource="true" />
-      <sourceFolder url="file://$MODULE_DIR$/transport/src" isTestSource="false" />
-      <sourceFolder url="file://$MODULE_DIR$/transport/tests" isTestSource="true" />
-      <excludeFolder url="file://$MODULE_DIR$/pubsub/target" />
+      <sourceFolder url="file://$MODULE_DIR$/relay/broker/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/relay/broker/tests" isTestSource="true" />
+      <sourceFolder url="file://$MODULE_DIR$/communication/protocol/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/communication/protocol/tests" isTestSource="true" />
+      <sourceFolder url="file://$MODULE_DIR$/communication/transport/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/communication/transport/tests" isTestSource="true" />
+      <sourceFolder url="file://$MODULE_DIR$/tests" isTestSource="true" />
+      <sourceFolder url="file://$MODULE_DIR$/authentication/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/authentication/tests" isTestSource="true" />
+      <sourceFolder url="file://$MODULE_DIR$/communication/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/communication/tests" isTestSource="true" />
+      <sourceFolder url="file://$MODULE_DIR$/relay/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/relay/tests" isTestSource="true" />
+      <sourceFolder url="file://$MODULE_DIR$/tests/broker-fixtures/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/tests/tls-fixtures/src" isTestSource="false" />
       <excludeFolder url="file://$MODULE_DIR$/target" />
-      <excludeFolder url="file://$MODULE_DIR$/broker/target" />
+      <excludeFolder url="file://$MODULE_DIR$/relay/broker/target" />
+      <excludeFolder url="file://$MODULE_DIR$/communication/protocol/target" />
     </content>
     <orderEntry type="inheritedJdk" />
     <orderEntry type="sourceFolder" forTests="false" />

@@ -1,0 +1,20 @@
+[package]
+name = "relay"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[dependencies]
+authentication = { path = "../authentication", default-features = false }
+broker = { path = "broker" }
+bytes = "1.12.1"
+communication = { path = "../communication" }
+thiserror = "2"
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+
+[dev-dependencies]
+protocol = { path = "../communication/protocol" }
+broker-fixtures = { path = "../tests/broker-fixtures" }
+tls-fixtures = { path = "../tests/tls-fixtures" }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+

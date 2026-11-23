@@ -1,0 +1,49 @@
+services:
+  broker:
+    image: pubsub:local
+    build:
+      context: .
+      target: runtime
+    user: "${PUBSUB_UID:-10001}:${PUBSUB_GID:-10001}"
+    command:
+      - --bind
+      - 0.0.0.0:5000
+      - --cert
+      - /run/pubsub/server.crt
+      - --key
+      - /run/pubsub/server.key
+      - --service-ca
+      - /run/pubsub/service-ca.crt
+      - --oidc-issuer
+      - "${PUBSUB_OIDC_ISSUER:?Set PUBSUB_OIDC_ISSUER to the trusted HTTPS identity issuer}"
+      - --oidc-audience
+      - "${PUBSUB_OIDC_AUDIENCE:-pubsub-broker}"
+      - --topic
+      - "${PUBSUB_TOPIC:-1}"
+    ports:
+      - "${PUBSUB_HOST:-127.0.0.1}:${PUBSUB_PORT:-5000}:5000/udp"
+    volumes:
+      - type: bind
+        source: "${PUBSUB_CERT_FILE:?Set PUBSUB_CERT_FILE to the PEM certificate chain}"
+        target: /run/pubsub/server.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${PUBSUB_KEY_FILE:?Set PUBSUB_KEY_FILE to the PEM private key}"
+        target: /run/pubsub/server.key
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${PUBSUB_SERVICE_CA_FILE:?Set PUBSUB_SERVICE_CA_FILE to the trusted service certificate authorities}"
+        target: /run/pubsub/service-ca.crt
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 20s

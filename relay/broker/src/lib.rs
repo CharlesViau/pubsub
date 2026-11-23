@@ -1,0 +1,47 @@
+mod application;
+mod domain;
+mod infrastructure;
+
+pub use application::broker_task::command as commands;
+pub use application::broker_task::{BrokerCommand, BrokerTask, CommandInbox, ExecutableCommand};
+pub use application::publication_permissions::{
+    PermissionSubmissionError, PublicationPermissionManager, PublicationPermissionResult,
+};
+pub use application::publisher::{
+    MessagePublisher, PublicationRequester, PublishResult, PublishSubmissionError,
+    RequestPublishResult,
+};
+pub use application::subscriptions::{
+    SubscriptionManager, SubscriptionResult, SubscriptionSubmissionError,
+};
+pub use domain::broker::Broker;
+pub use domain::client::{
+    Client, ClientConnection, ClientDisconnectReason, ClientId, ClientRole, ClientTraffic,
+    DeliveryBatch, DeliveryBatchError, DeliveryReceipt, InvalidDeliveryReceipt, QueueDeliveryError,
+};
+pub use domain::client_registry::{ClientNotConnected, DispatchReport, QueueMessageError};
+pub use domain::message::{Message, Reliability};
+pub use domain::publication_errors::{PublicationPermissionError, RequestPublishError};
+pub use domain::subscription_error::SubscriptionError;
+pub use domain::topic::TopicId;
+pub use domain::topic_registry::error::{
+    PublishError, SubscribeError, TakeNextMessageError, TopicLookupError,
+};
+pub use infrastructure::tokio_broker::{
+    BrokerHandle, BrokerJoinError, BrokerRequestError, RunningBroker, TokioCommandInbox, channel,
+};
+use std::num::NonZeroUsize;
+
+pub fn start(command_capacity: NonZeroUsize) -> RunningBroker {
+    RunningBroker::start(Broker::default(), command_capacity)
+}
+
+#[cfg(test)]
+extern crate self as broker;
+
+#[cfg(test)]
+#[path = "../tests/mod.rs"]
+mod tests;
+
+#[cfg(test)]
+use tests::fixtures;

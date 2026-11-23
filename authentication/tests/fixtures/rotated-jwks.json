@@ -1,0 +1,12 @@
+{
+  "keys": [
+    {
+      "alg": "RS256",
+      "kty": "RSA",
+      "e": "AQAB",
+      "kid": "rotated-signing-key",
+      "use": "sig",
+      "n": "z_-RXc_V6Ki0iJd7p1N7zl3Rkit6XBmt1quCO0kw7CrPDKPRAL0nmB_zEUvBMZpgjlr6DEW1j-m_QvTQdRvKhYbThCmQfsocau4XP9Lx3z_gjwQ4a7dafoLOxh68gJK0vnLBXiVLUOUVvixOimY3ujytRgXho7PpVNAC9Ubf9pfsuoRG9mDeYC9MgBTZgOwYCAyy83Jzrr4NfuH7XocDG9QHkDcrcOMe0qkQgUsAerAeQJ7ZyIyWmd3znQsrwXA_mYyFSbW8uM5wraZd6flcwO61mteSQEcDQGzqRWBNE0qUnUEavuB3G7cPEQZ92S67eKT4zVwPL4jBttA3EKLpBQ"
+    }
+  ]
+}

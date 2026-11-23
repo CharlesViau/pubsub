@@ -4,13 +4,48 @@ version = "0.1.0"
 edition = "2024"
 
 [workspace]
-members = ["broker", "protocol", "transport"]
-default-members = [".", "broker", "protocol", "transport"]
+members = ["authentication", "relay", "relay/broker", "communication", "communication/protocol", "communication/transport", "tests/broker-fixtures", "tests/tls-fixtures"]
+default-members = [".", "authentication", "relay", "relay/broker", "communication", "communication/protocol", "communication/transport"]
 resolver = "3"
 
 [workspace.dependencies]
 tokio = "1.54.1"
 
 [dependencies]
-broker = { path = "broker" }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
+authentication = { path = "authentication", default-features = false, features = ["oidc"] }
+broker = { path = "relay/broker" }
+communication = { path = "communication" }
+clap = { version = "4.6.7", default-features = false, features = ["std", "help", "usage", "error-context", "string"] }
+relay = { path = "relay" }
+thiserror = "2"
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "time"] }
+
+[dev-dependencies]
+getrandom = "0.4"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde_json = "1"
+tls-fixtures = { path = "tests/tls-fixtures" }
+tempfile = "3.27.0"
+tokio = { workspace = true, features = ["process", "io-util"] }
+
+[[bench]]
+name = "quic_load"
+path = "tests/benchmarks/quic_load.rs"
+harness = false
+
+[[test]]
+name = "quic_load_checks"
+path = "tests/benchmarks/checks.rs"
+
+[[test]]
+name = "isolated_server_checks"
+path = "tests/benchmarks/server/checks.rs"
+harness = false
+
+[[test]]
+name = "docker_smoke"
+path = "tests/docker/mod.rs"
+
+[[test]]
+name = "keycloak_authentication"
+path = "tests/authentication/mod.rs"

@@ -1,0 +1,19 @@
+[package]
+name = "broker"
+version = "0.1.0"
+edition = "2024"
+autotests = false
+
+[dependencies]
+authentication = { path = "../../authentication", default-features = false }
+thiserror = "2"
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+
+[dev-dependencies]
+broker-fixtures = { path = "../../tests/broker-fixtures" }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+
+[[bench]]
+name = "broker_workloads"
+path = "tests/benchmarks/broker_workloads.rs"
+harness = false
