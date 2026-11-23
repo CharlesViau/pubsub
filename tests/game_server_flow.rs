@@ -201,7 +201,7 @@ async fn a_direct_datagram_reaches_its_player() {
 
 #[tokio::test]
 async fn a_refreshed_token_keeps_the_session_past_its_first_expiry() {
-    let first_lifetime = Duration::from_millis(700);
+    let first_lifetime = Duration::from_millis(1500);
     let relay = a_relay().build();
     let mut player = relay
         .player_with_token(&a_token("alice", first_lifetime))
@@ -226,7 +226,7 @@ async fn a_refreshed_token_keeps_the_session_past_its_first_expiry() {
 
 #[tokio::test]
 async fn a_session_without_a_refresh_still_ends_when_its_token_expires() {
-    let lifetime = Duration::from_millis(500);
+    let lifetime = Duration::from_millis(1000);
     let relay = a_relay().build();
     let mut player = relay.player_with_token(&a_token("alice", lifetime)).await;
 

@@ -114,7 +114,7 @@ async fn next_delivery_batch(
     max_messages: NonZeroUsize,
 ) -> Result<Option<DeliveryBatch>, ClientError> {
     broker_handle
-        .request(NextDeliveryBatch {
+        .request_delivery(NextDeliveryBatch {
             client_id,
             completed,
             max_messages,

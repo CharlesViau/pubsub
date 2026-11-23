@@ -86,6 +86,7 @@ impl Broker {
         Some(Message {
             topic_id: presence.topic_id,
             sender: None,
+            wire_frame: Default::default(),
             reliability: Reliability::Reliable,
             payload: presence.encoder.encode(notice)?,
         })

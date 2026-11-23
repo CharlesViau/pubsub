@@ -69,6 +69,7 @@ fn assert_no_subscribers(broker: &mut Broker, topic_id: TopicId) {
     broker
         .publish(Message {
             sender: None,
+            wire_frame: Default::default(),
             topic_id,
             reliability: Reliability::Reliable,
             payload: Vec::new(),

@@ -76,6 +76,7 @@ fn a_message(topic_id: TopicId, reliability: Reliability) -> Message {
     Message {
         topic_id,
         sender: None,
+        wire_frame: Default::default(),
         reliability,
         payload: b"payload".to_vec(),
     }
@@ -116,6 +117,7 @@ fn a_request_is_stamped_with_its_requester_even_when_it_names_another_sender() {
         .unwrap();
     let forged = Message {
         sender: Some(ANOTHER_PLAYER),
+        wire_frame: Default::default(),
         ..a_message(A_TOPIC, Reliability::Reliable)
     };
 

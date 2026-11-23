@@ -41,6 +41,7 @@ pub fn a_server_with_a_panicked_broker() -> QuicServer {
 pub fn a_message() -> Message {
     Message {
         sender: None,
+        wire_frame: Default::default(),
         topic_id: a_topic_id(),
         reliability: Reliability::Reliable,
         payload: b"first".to_vec(),

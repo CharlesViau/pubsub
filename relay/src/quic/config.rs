@@ -51,6 +51,8 @@ pub struct QuicServerConfig {
     pub command_capacity: NonZeroUsize,
     pub client_mailbox_capacity: NonZeroUsize,
     pub max_connections: NonZeroUsize,
+    /// Unused: each message now carries its own encoded frame, so there is
+    /// no shared cache to size. Kept so existing configuration compiles.
     pub encoded_delivery_capacity: NonZeroUsize,
     pub delivery_batch_size: NonZeroUsize,
     pub connection_limits: ConnectionLimits,

@@ -28,7 +28,7 @@ fn different_message_allocations_have_separate_cache_entries() {
 }
 
 #[test]
-fn the_cache_evicts_the_oldest_message_at_capacity() {
+fn an_encoded_frame_stays_with_its_message_however_many_others_are_encoded() {
     let cache = DeliveryEncodingCache::new(MessageLimits::default(), capacity_for_one());
     let first_message = Arc::new(a_message());
     let second_message = Arc::new(another_message());
@@ -37,26 +37,7 @@ fn the_cache_evicts_the_oldest_message_at_capacity() {
     let _second = cache.encode(&second_message).unwrap();
     let encoded_again = cache.encode(&first_message).unwrap();
 
-    assert_ne!(original.as_ptr(), encoded_again.as_ptr());
-    assert_eq!(original, encoded_again);
-}
-
-#[test]
-fn reading_an_entry_does_not_change_fifo_eviction_order() {
-    let cache = DeliveryEncodingCache::new(MessageLimits::default(), capacity_for_two());
-    let first_message = Arc::new(a_message());
-    let second_message = Arc::new(another_message());
-    let third_message = Arc::new(a_message());
-
-    let first = cache.encode(&first_message).unwrap();
-    let second = cache.encode(&second_message).unwrap();
-    let _revisited = cache.encode(&first_message).unwrap();
-    let _third = cache.encode(&third_message).unwrap();
-    let remaining = cache.encode(&second_message).unwrap();
-    let encoded_again = cache.encode(&first_message).unwrap();
-
-    assert_eq!(second.as_ptr(), remaining.as_ptr());
-    assert_ne!(first.as_ptr(), encoded_again.as_ptr());
+    assert_eq!(original.as_ptr(), encoded_again.as_ptr());
 }
 
 #[test]

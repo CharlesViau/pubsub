@@ -185,7 +185,7 @@ fn capacity_arguments() -> [Arg; 9] {
         capacity(
             "delivery-cache-capacity",
             DEFAULT_DELIVERY_CACHE_CAPACITY,
-            "Shared encoded deliveries retained",
+            "Ignored: each message now carries its own encoded frame. Kept so existing commands keep working",
         ),
         capacity(
             "max-frame-bytes",

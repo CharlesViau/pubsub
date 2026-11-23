@@ -66,6 +66,7 @@ impl DeliveryScenario {
     pub fn message(self) -> Message {
         Message {
             sender: None,
+            wire_frame: Default::default(),
             topic_id: TOPIC_ID,
             reliability: Reliability::Reliable,
             payload: vec![PAYLOAD_FILL; self.payload_bytes],

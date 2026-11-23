@@ -11,6 +11,7 @@ pub(super) fn into_message(sender: ClientId, publication: Publication<'_>) -> Me
     Message {
         topic_id: TopicId(publication.topic_id.0),
         sender: Some(sender),
+        wire_frame: Default::default(),
         reliability: message_reliability(publication.reliability),
         payload: publication.payload.to_vec(),
     }
@@ -21,6 +22,7 @@ pub(super) fn into_direct_message(sender: ClientId, message: DirectMessage<'_>) 
     Message {
         topic_id: TopicId(communication::TopicId::DIRECT.0),
         sender: Some(sender),
+        wire_frame: Default::default(),
         reliability: message_reliability(message.reliability),
         payload: message.payload.to_vec(),
     }

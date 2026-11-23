@@ -20,7 +20,7 @@ pub use domain::client::{
     DeliveryBatch, DeliveryBatchError, DeliveryReceipt, InvalidDeliveryReceipt, QueueDeliveryError,
 };
 pub use domain::client_registry::{ClientNotConnected, DispatchReport, QueueMessageError};
-pub use domain::message::{Message, Reliability};
+pub use domain::message::{Message, Reliability, WireFrame};
 pub use domain::presence::{PresenceEncoder, PresenceNotice};
 pub use domain::publication_errors::{PublicationPermissionError, RequestPublishError};
 pub use domain::subscription_error::SubscriptionError;
