@@ -1,6 +1,6 @@
 use super::ServerError;
 use authentication::AuthenticationGateway;
-use authentication::{OidcAuthenticationGateway, OidcConfig};
+use oidc::{OidcAuthenticationGateway, OidcConfig};
 use std::sync::Arc;
 
 pub(super) async fn create_gateway(

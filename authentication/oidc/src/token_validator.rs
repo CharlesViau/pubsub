@@ -1,5 +1,5 @@
 use super::OidcConfig;
-use crate::domain::{AuthenticatedIdentity, AuthenticationError};
+use authentication::{AuthenticatedIdentity, AuthenticationError};
 use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::{Algorithm, DecodingKey, Header, Validation, decode, decode_header};
 use serde::Deserialize;

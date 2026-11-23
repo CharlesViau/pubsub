@@ -1,5 +1,5 @@
 use crate::fixtures::{A_SUBJECT, TestIssuer, configuration};
-use authentication::{AuthenticationGateway, OidcAuthenticationGateway, OidcConfigurationError};
+use oidc::{AuthenticationGateway, OidcAuthenticationGateway, OidcConfigurationError};
 
 #[tokio::test]
 async fn an_oversized_key_document_is_rejected_from_its_content_length() {

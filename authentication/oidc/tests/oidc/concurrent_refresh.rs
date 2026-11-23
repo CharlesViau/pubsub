@@ -1,5 +1,5 @@
 use crate::fixtures::*;
-use authentication::{AuthenticationError, AuthenticationGateway, OidcAuthenticationGateway};
+use oidc::{AuthenticationError, AuthenticationGateway, OidcAuthenticationGateway};
 
 #[tokio::test]
 async fn concurrent_rotated_keys_share_one_refresh() {

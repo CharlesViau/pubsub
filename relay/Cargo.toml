@@ -7,9 +7,9 @@ autotests = false
 [dependencies]
 authentication = { path = "../authentication", default-features = false }
 broker = { path = "broker" }
-bytes = "1.12.1"
+bytes = { workspace = true }
 communication = { path = "../communication" }
-thiserror = "2"
+thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 

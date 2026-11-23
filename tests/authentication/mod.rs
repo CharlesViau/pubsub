@@ -1,7 +1,7 @@
 mod fixtures;
 
-use authentication::{OidcAuthenticationGateway, OidcConfig};
 use fixtures::{A_PAYLOAD, A_TOPIC, AUDIENCE, KeycloakServer, TestBroker};
+use oidc::{OidcAuthenticationGateway, OidcConfig};
 use std::sync::Arc;
 
 #[tokio::test]

@@ -2,10 +2,10 @@ use super::command::server_command;
 use ::relay::{
     ConnectionLimits, PublishRateLimit, QuicServerConfig, RelayLimits, RequestTimeouts, TopicConfig,
 };
-use authentication::OidcConfig;
 use broker::TopicId;
 use clap::{ArgMatches, error::ErrorKind};
 use communication::MessageLimits;
+use oidc::OidcConfig;
 use std::ffi::OsString;
 use std::net::SocketAddr;
 use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};

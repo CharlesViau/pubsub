@@ -1,5 +1,5 @@
 use crate::fixtures::{A_SUBJECT, TestIssuer, configuration};
-use authentication::{AuthenticationGateway, OidcAuthenticationGateway, OidcConfigurationError};
+use oidc::{AuthenticationGateway, OidcAuthenticationGateway, OidcConfigurationError};
 
 #[tokio::test]
 async fn a_discovered_jwks_query_is_preserved_when_authenticating_a_signed_token() {

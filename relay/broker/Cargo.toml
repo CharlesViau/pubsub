@@ -6,8 +6,8 @@ autotests = false
 
 [dependencies]
 authentication = { path = "../../authentication", default-features = false }
-bytes = "1.12.1"
-thiserror = "2"
+bytes = { workspace = true }
+thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 
 [dev-dependencies]

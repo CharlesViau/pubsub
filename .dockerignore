@@ -10,8 +10,12 @@
 !authentication/Cargo.toml
 !authentication/src/
 !authentication/src/**
-!authentication/tests/
-!authentication/tests/**
+!authentication/oidc/
+!authentication/oidc/Cargo.toml
+!authentication/oidc/src/
+!authentication/oidc/src/**
+!authentication/oidc/tests/
+!authentication/oidc/tests/**
 !relay/
 !relay/Cargo.toml
 !relay/src/

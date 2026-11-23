@@ -4,7 +4,7 @@ mod key_rotation;
 mod provider_responses;
 
 use crate::fixtures::*;
-use authentication::{
+use oidc::{
     AuthenticationError, AuthenticationGateway, OidcAuthenticationGateway, OidcConfigurationError,
 };
 use std::time::{Duration, SystemTime};

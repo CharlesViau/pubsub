@@ -4,20 +4,30 @@ version = "0.1.0"
 edition = "2024"
 
 [workspace]
-members = ["authentication", "relay", "relay/broker", "communication", "communication/protocol", "communication/transport", "tests/broker-fixtures", "tests/tls-fixtures"]
-default-members = [".", "authentication", "relay", "relay/broker", "communication", "communication/protocol", "communication/transport"]
+members = ["authentication", "authentication/oidc", "relay", "relay/broker", "communication", "communication/protocol", "communication/transport", "tests/broker-fixtures", "tests/tls-fixtures"]
+default-members = [".", "authentication", "authentication/oidc", "relay", "relay/broker", "communication", "communication/protocol", "communication/transport"]
 resolver = "3"
 
 [workspace.dependencies]
+bytes = "1.12.1"
+thiserror = "2"
 tokio = "1.54.1"
 
+# Dependencies are almost never stepped through in a debugger. Building them
+# without debug information makes every link faster and the target folder
+# several times smaller. The workspace's own crates keep full debug
+# information.
+[profile.dev.package."*"]
+debug = false
+
 [dependencies]
-authentication = { path = "authentication", default-features = false, features = ["oidc"] }
+authentication = { path = "authentication" }
+oidc = { path = "authentication/oidc" }
 broker = { path = "relay/broker" }
 communication = { path = "communication" }
 clap = { version = "4.6.7", default-features = false, features = ["std", "help", "usage", "error-context", "string"] }
 relay = { path = "relay" }
-thiserror = "2"
+thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "time"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }

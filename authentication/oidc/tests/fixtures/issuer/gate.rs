@@ -1,5 +1,5 @@
 use super::TestIssuer;
-use authentication::OidcConfig;
+use oidc::OidcConfig;
 use std::future::{Future, poll_fn};
 use std::sync::Arc;
 use std::task::Poll;

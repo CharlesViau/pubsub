@@ -10,7 +10,7 @@ pub use token::{
     an_oversized_token_with_an_unknown_key, invalid_access_tokens,
 };
 
-use authentication::OidcConfig;
+use oidc::OidcConfig;
 use std::time::Duration;
 
 pub const CACHE_TTL: Duration = Duration::from_millis(40);

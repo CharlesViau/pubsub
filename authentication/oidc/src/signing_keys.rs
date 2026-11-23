@@ -1,6 +1,6 @@
 use super::provider::Provider;
 use super::{OidcConfig, OidcConfigurationError};
-use crate::domain::AuthenticationError;
+use authentication::AuthenticationError;
 use jsonwebtoken::jwk::{
     AlgorithmParameters, Jwk, JwkSet, KeyAlgorithm, KeyOperations, PublicKeyUse,
 };

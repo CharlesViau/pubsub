@@ -1,5 +1,5 @@
 use crate::fixtures::{A_SUBJECT, ROTATED_KEY_ID, TestIssuer, configuration};
-use authentication::{AuthenticationError, AuthenticationGateway, OidcAuthenticationGateway};
+use oidc::{AuthenticationError, AuthenticationGateway, OidcAuthenticationGateway};
 
 #[tokio::test]
 async fn a_rotated_signing_key_authenticates_after_refreshing_the_cached_key_set() {

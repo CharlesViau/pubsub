@@ -53,12 +53,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Cargo metadata failed' }
           $allowed = @{
             authentication = @()
+            oidc = @('authentication')
             broker = @('authentication')
             protocol = @()
             transport = @()
             communication = @('protocol', 'transport')
             relay = @('authentication', 'broker', 'communication')
-            pubsub = @('authentication', 'broker', 'communication', 'relay')
+            pubsub = @('authentication', 'broker', 'communication', 'oidc', 'relay')
           }
           foreach ($package in $metadata.packages) {
             if (-not $allowed.ContainsKey($package.name)) { continue }
@@ -69,8 +70,8 @@ jobs:
               }
             }
           }
-      - name: Check authentication without OIDC
-        run: cargo check -p authentication --no-default-features --lib --locked
+      - name: Check the authentication domain alone
+        run: cargo check -p authentication --lib --locked
       - name: Check broker independently
         run: cargo check -p broker --all-targets --locked
       - name: Run tests

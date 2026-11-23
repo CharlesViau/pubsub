@@ -1,6 +1,6 @@
 use ::relay::QuicServerError;
-use authentication::OidcConfigurationError;
 use communication::quic::tls::TlsConfigError;
+use oidc::OidcConfigurationError;
 use std::io;
 use std::net::SocketAddr;
 use std::path::PathBuf;

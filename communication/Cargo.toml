@@ -5,10 +5,10 @@ edition = "2024"
 autotests = false
 
 [dependencies]
-bytes = "1.12.1"
+bytes = { workspace = true }
 protocol = { path = "protocol" }
 transport = { path = "transport" }
-thiserror = "2"
+thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "time"] }
 
 [dev-dependencies]

@@ -1,3 +1,8 @@
+//! Authenticates players against an OpenID Connect identity provider.
+//!
+//! This is the only crate that needs an HTTP client and JWT validation, so a
+//! change here rebuilds nothing but itself and the server binary.
+
 mod config;
 mod error;
 mod provider;
@@ -7,8 +12,9 @@ mod token_validator;
 pub use config::OidcConfig;
 pub use error::OidcConfigurationError;
 
-use crate::application::{AuthenticationFuture, AuthenticationGateway};
-use crate::domain::{AuthenticatedIdentity, AuthenticationError};
+pub use authentication::{
+    AuthenticatedIdentity, AuthenticationError, AuthenticationFuture, AuthenticationGateway,
+};
 use provider::Provider;
 use signing_keys::SigningKeys;
 use token_validator::TokenValidator;
