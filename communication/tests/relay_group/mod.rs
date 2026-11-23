@@ -1,3 +1,5 @@
+mod interest;
+
 use super::join::{Exchange, join_all};
 use super::{ClientAddress, GroupDelivery, RelayId};
 use crate::{ClientId, Delivery, Reliability, TopicId};

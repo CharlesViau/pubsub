@@ -1,3 +1,4 @@
+use super::interest::Interest;
 use super::{GroupDelivery, RelayGroupEvent, RelayId};
 use crate::RelayReceiver;
 use std::sync::Arc;
@@ -53,11 +54,13 @@ pub(super) fn forward(
     mut receiver: RelayReceiver,
     events: mpsc::Sender<RelayGroupEvent>,
     liveness: Liveness,
+    interest: Interest,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
         loop {
             let event = match receiver.receive().await {
                 Ok(delivery) => {
+                    interest.heard(&delivery);
                     RelayGroupEvent::Delivery(GroupDelivery::arriving_from(relay, delivery))
                 }
                 Err(error) => {

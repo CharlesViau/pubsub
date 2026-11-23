@@ -48,8 +48,9 @@ Relays do not talk to each other. Each player connects to one relay; each game
 server connects to all of them and uses them as one through `RelayGroup`
 (`communication/src/relay_group`):
 
-- what the game server publishes goes to every relay, and each relay delivers
-  it to its own players;
+- what the game server publishes to a topic goes only to the relays where it
+  subscribed players to that topic, and each of those relays delivers it to
+  its own subscribers;
 - what arrives is tagged with the relay it came from, because client
   identifiers are unique only within one relay: a player is named by a
   `ClientAddress` (relay + client);

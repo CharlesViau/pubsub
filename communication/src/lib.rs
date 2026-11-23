@@ -22,8 +22,8 @@ pub use relay_connection::{
     RelaySender, RequestError, SendPublicationError,
 };
 pub use relay_group::{
-    ClientAddress, GroupDelivery, RelayFailure, RelayGroup, RelayGroupError, RelayGroupEvent,
-    RelayGroupReceiver, RelayGroupSender, RelayId, RelayNotConnected,
+    ClientAddress, GroupDelivery, GroupRelay, RelayFailure, RelayGroup, RelayGroupError,
+    RelayGroupEvent, RelayGroupReceiver, RelayGroupSender, RelayId, RelayNotConnected,
 };
 pub use request_processor::{
     ProcessedRequest, RequestHandler, RequestProcessingError, RequestProcessor,

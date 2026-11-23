@@ -15,14 +15,8 @@ async fn a_publication_reaches_the_players_of_every_relay() {
     let (mut game_server, _events) = a_game_server_on(&[&first, &second]).await;
     let mut alice = first.player("alice").await;
     let mut bob = second.player("bob").await;
-    for (relay, player) in [(FIRST_RELAY, &alice), (SECOND_RELAY, &bob)] {
-        game_server
-            .relay(relay)
-            .unwrap()
-            .subscribe_client(id_of(player), A_TOPIC)
-            .await
-            .unwrap();
-    }
+    subscribe_player(&mut game_server, FIRST_RELAY, &alice, A_TOPIC).await;
+    subscribe_player(&mut game_server, SECOND_RELAY, &bob, A_TOPIC).await;
 
     let publishing = tokio::spawn(async move {
         let published = game_server.publish(A_TOPIC, A_PAYLOAD).await;
@@ -47,14 +41,8 @@ async fn a_datagram_reaches_the_players_of_every_relay() {
     let (mut game_server, _events) = a_game_server_on(&[&first, &second]).await;
     let mut alice = first.player("alice").await;
     let mut bob = second.player("bob").await;
-    for (relay, player) in [(FIRST_RELAY, &alice), (SECOND_RELAY, &bob)] {
-        game_server
-            .relay(relay)
-            .unwrap()
-            .subscribe_client(id_of(player), A_TOPIC)
-            .await
-            .unwrap();
-    }
+    subscribe_player(&mut game_server, FIRST_RELAY, &alice, A_TOPIC).await;
+    subscribe_player(&mut game_server, SECOND_RELAY, &bob, A_TOPIC).await;
 
     game_server
         .publish_unreliable(A_TOPIC, A_PAYLOAD)
@@ -69,6 +57,153 @@ async fn a_datagram_reaches_the_players_of_every_relay() {
     second.close([bob]).await;
 
     assert_eq!(received, [A_PAYLOAD, A_PAYLOAD]);
+}
+
+#[tokio::test]
+async fn a_publication_goes_only_to_the_relays_its_topic_concerns() {
+    let (first, second) = (a_relay().build(), a_relay().build());
+    let (mut game_server, _events) = a_game_server_on(&[&first, &second]).await;
+    let mut alice = first.player("alice").await;
+    let mut listener_on_the_second_relay = second.service().await;
+    listener_on_the_second_relay
+        .subscribe(A_TOPIC)
+        .await
+        .unwrap();
+    subscribe_player(&mut game_server, FIRST_RELAY, &alice, A_TOPIC).await;
+
+    let concerned = game_server.relays_concerned_by(A_TOPIC);
+    game_server.publish(A_TOPIC, A_PAYLOAD).await.unwrap();
+    game_server
+        .publish_to_every_relay(A_TOPIC, A_LATER_PAYLOAD)
+        .await
+        .unwrap();
+    let heard_by_alice = [
+        complete(alice.receive()).await.unwrap().payload.to_vec(),
+        complete(alice.receive()).await.unwrap().payload.to_vec(),
+    ];
+    let first_heard_on_the_second_relay = complete(listener_on_the_second_relay.receive())
+        .await
+        .unwrap()
+        .payload
+        .to_vec();
+    game_server.close().await.unwrap();
+    first.close([alice]).await;
+    second.close([listener_on_the_second_relay]).await;
+
+    assert_eq!(concerned, [FIRST_RELAY]);
+    assert_eq!(heard_by_alice, [A_PAYLOAD, A_LATER_PAYLOAD]);
+    assert_eq!(first_heard_on_the_second_relay, A_LATER_PAYLOAD);
+}
+
+#[tokio::test]
+async fn a_datagram_goes_only_to_the_relays_its_topic_concerns() {
+    let (first, second) = (a_relay().build(), a_relay().build());
+    let (mut game_server, _events) = a_game_server_on(&[&first, &second]).await;
+    let mut alice = first.player("alice").await;
+    let mut listener_on_the_second_relay = second.service().await;
+    listener_on_the_second_relay
+        .subscribe(A_TOPIC)
+        .await
+        .unwrap();
+    subscribe_player(&mut game_server, FIRST_RELAY, &alice, A_TOPIC).await;
+
+    game_server
+        .publish_unreliable(A_TOPIC, A_PAYLOAD)
+        .await
+        .unwrap();
+    let heard_by_alice = complete(alice.receive()).await.unwrap().payload.to_vec();
+    game_server
+        .publish_unreliable_to_every_relay(A_TOPIC, A_LATER_PAYLOAD)
+        .await
+        .unwrap();
+    let first_heard_on_the_second_relay = complete(listener_on_the_second_relay.receive())
+        .await
+        .unwrap()
+        .payload
+        .to_vec();
+    game_server.close().await.unwrap();
+    first.close([alice]).await;
+    second.close([listener_on_the_second_relay]).await;
+
+    assert_eq!(heard_by_alice, A_PAYLOAD);
+    assert_eq!(first_heard_on_the_second_relay, A_LATER_PAYLOAD);
+}
+
+#[tokio::test]
+async fn a_relay_stops_being_concerned_when_its_subscribers_leave_or_are_unsubscribed() {
+    let (first, second) = (a_relay().build(), a_relay().build());
+    let (mut game_server, mut events) = a_game_server_on(&[&first, &second]).await;
+    game_server.subscribe(TopicId::PRESENCE).await.unwrap();
+    let alice = first.player("alice").await;
+    let bob = second.player("bob").await;
+    let (alice_id, bob_id) = (id_of(&alice), id_of(&bob));
+    let _arrivals = [
+        next_group_presence(&mut events).await,
+        next_group_presence(&mut events).await,
+    ];
+    subscribe_player(&mut game_server, FIRST_RELAY, &alice, A_TOPIC).await;
+    subscribe_player(&mut game_server, SECOND_RELAY, &bob, A_TOPIC).await;
+    let with_both = game_server.relays_concerned_by(A_TOPIC);
+
+    game_server
+        .relay(FIRST_RELAY)
+        .unwrap()
+        .unsubscribe_client(alice_id, A_TOPIC)
+        .await
+        .unwrap();
+    let after_unsubscribing_alice = game_server.relays_concerned_by(A_TOPIC);
+    complete(bob.close()).await.unwrap();
+    let departure = next_group_presence(&mut events).await;
+    let after_bob_left = game_server.relays_concerned_by(A_TOPIC);
+    let published_to_nobody = game_server.publish(A_TOPIC, A_PAYLOAD).await;
+    game_server.close().await.unwrap();
+    first.close([alice]).await;
+    second.close([]).await;
+
+    assert!(published_to_nobody.is_ok());
+    assert!(
+        matches!(departure, (SECOND_RELAY, Presence::Disconnected { client_id, .. }) if client_id == bob_id)
+    );
+    assert_eq!(
+        (with_both, after_unsubscribing_alice, after_bob_left),
+        (
+            vec![FIRST_RELAY, SECOND_RELAY],
+            vec![SECOND_RELAY],
+            Vec::new()
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_refused_subscription_or_a_removed_topic_leaves_no_relay_concerned() {
+    let (first, second) = (a_relay().build(), a_relay().build());
+    let (mut game_server, _events) = a_game_server_on(&[&first, &second]).await;
+    let alice = first.player("alice").await;
+    game_server.create_topic(A_RUNTIME_TOPIC).await.unwrap();
+    subscribe_player(&mut game_server, FIRST_RELAY, &alice, A_RUNTIME_TOPIC).await;
+
+    let refused = game_server
+        .relay(SECOND_RELAY)
+        .unwrap()
+        .subscribe_client(A_CLIENT_THAT_NEVER_CONNECTED, A_RUNTIME_TOPIC)
+        .await;
+    let after_the_refusal = game_server.relays_concerned_by(A_RUNTIME_TOPIC);
+    game_server.remove_topic(A_RUNTIME_TOPIC).await.unwrap();
+    let after_the_removal = game_server.relays_concerned_by(A_RUNTIME_TOPIC);
+    game_server.close().await.unwrap();
+    first.close([alice]).await;
+    second.close([]).await;
+
+    assert!(matches!(
+        refused,
+        Err(RequestError::SubscriptionRejected(
+            SubscriptionRejection::ClientNotConnected
+        ))
+    ));
+    assert_eq!(
+        (after_the_refusal, after_the_removal),
+        (vec![FIRST_RELAY], Vec::new())
+    );
 }
 
 #[tokio::test]
@@ -188,12 +323,7 @@ async fn a_lost_relay_is_reported_while_the_rest_of_the_group_keeps_working() {
     let (first, second) = (a_relay().build(), a_relay().build());
     let (mut game_server, mut events) = a_game_server_on(&[&first, &second]).await;
     let mut alice = first.player("alice").await;
-    game_server
-        .relay(FIRST_RELAY)
-        .unwrap()
-        .subscribe_client(id_of(&alice), A_TOPIC)
-        .await
-        .unwrap();
+    subscribe_player(&mut game_server, FIRST_RELAY, &alice, A_TOPIC).await;
 
     second.stop().await;
     let lost = next_lost_relay(&mut events).await;
