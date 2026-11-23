@@ -5,6 +5,7 @@ use crate::domain::client::{
     Client, ClientConnection, ClientDisconnectReason, ClientId, ClientRole, DeliveryBatch,
     DeliveryBatchError, DeliveryQueue, DeliveryReceipt,
 };
+use crate::domain::client_disconnection_error::ClientDisconnectionError;
 pub use crate::domain::client_registry::error::{ClientNotConnected, QueueMessageError};
 use crate::domain::message::Message;
 use crate::domain::publication_errors::PublicationPermissionError;
@@ -174,6 +175,22 @@ impl ClientRegistry {
             .get(&client_id)
             .ok_or(PublicationPermissionError::ClientNotConnected(client_id))?
             .authorize_publication_request(topic_id)
+    }
+
+    /// Whether `requester_id` may have `client_id` disconnected.
+    pub(crate) fn authorize_client_disconnection(
+        &self,
+        requester_id: ClientId,
+        client_id: ClientId,
+    ) -> Result<(), ClientDisconnectionError> {
+        self.clients
+            .get(&requester_id)
+            .ok_or(ClientDisconnectionError::ClientNotConnected(requester_id))?
+            .authorize_disconnection_request()?;
+        self.clients
+            .get(&client_id)
+            .ok_or(ClientDisconnectionError::ClientNotConnected(client_id))?
+            .authorize_requested_disconnection()
     }
 
     pub(crate) fn authorize_publication_permission_request(

@@ -15,6 +15,8 @@ pub enum SendPublicationError {
     AuthenticationExpired,
     #[error("reliable deliveries were lost; resynchronization is required")]
     ResynchronizationRequired,
+    #[error("a service disconnected this client; do not reconnect automatically")]
+    DisconnectedByService,
     #[error("the QUIC connection closed: {0}")]
     Connection(#[source] ConnectionError),
 }
@@ -35,6 +37,7 @@ impl From<ConnectionError> for SendPublicationError {
         match CloseReason::from_connection_error(&error) {
             Some(CloseReason::AuthenticationExpired) => Self::AuthenticationExpired,
             Some(CloseReason::ResynchronizationRequired) => Self::ResynchronizationRequired,
+            Some(CloseReason::DisconnectedByService) => Self::DisconnectedByService,
             None => Self::Connection(error),
         }
     }

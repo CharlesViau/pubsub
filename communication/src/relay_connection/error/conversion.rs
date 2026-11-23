@@ -26,6 +26,7 @@ impl From<RequestExchangeError> for RequestError {
                 Self::PublicationPermissionRejected(reason)
             }
             RequestExchangeError::TopicRejected(reason) => Self::TopicRejected(reason),
+            RequestExchangeError::DisconnectRejected(reason) => Self::DisconnectRejected(reason),
         }
     }
 }
@@ -95,6 +96,7 @@ impl From<CloseReason> for RequestError {
         match reason {
             CloseReason::ResynchronizationRequired => Self::ResynchronizationRequired,
             CloseReason::AuthenticationExpired => Self::AuthenticationExpired,
+            CloseReason::DisconnectedByService => Self::DisconnectedByService,
         }
     }
 }
@@ -104,6 +106,7 @@ impl From<CloseReason> for ReceiveError {
         match reason {
             CloseReason::ResynchronizationRequired => Self::ResynchronizationRequired,
             CloseReason::AuthenticationExpired => Self::AuthenticationExpired,
+            CloseReason::DisconnectedByService => Self::DisconnectedByService,
         }
     }
 }

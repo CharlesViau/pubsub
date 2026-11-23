@@ -116,6 +116,10 @@ impl RelayConnection {
         self.sender.remove_topic(topic_id).await
     }
 
+    pub async fn disconnect_client(&mut self, client_id: ClientId) -> Result<(), RequestError> {
+        self.sender.disconnect_client(client_id).await
+    }
+
     pub async fn receive(&mut self) -> Result<Delivery<'_>, ReceiveError> {
         self.receiver.receive().await
     }

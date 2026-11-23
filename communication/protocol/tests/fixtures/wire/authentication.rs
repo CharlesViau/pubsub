@@ -14,7 +14,7 @@ pub fn an_authentication_frame() -> Frame<'static> {
 }
 
 pub fn authentication_bytes() -> Vec<u8> {
-    vec![0, 7, 9, 1, 10, 3, b'a', b'b', b'c']
+    vec![0, 7, 10, 1, 10, 3, b'a', b'b', b'c']
 }
 
 pub fn authentication_wire_cases() -> [(Frame<'static>, Vec<u8>); 5] {
@@ -26,25 +26,25 @@ pub fn authentication_wire_cases() -> [(Frame<'static>, Vec<u8>); 5] {
         (an_authentication_frame(), authentication_bytes()),
         (
             reply(Packet::AuthenticationAccepted(ClientId(42))),
-            vec![0, 4, 9, 1, 11, 42],
+            vec![0, 4, 10, 1, 11, 42],
         ),
         (
             reply(Packet::AuthenticationRejected(
                 AuthenticationRejection::InvalidCredentials,
             )),
-            vec![0, 4, 9, 1, 12, 0],
+            vec![0, 4, 10, 1, 12, 0],
         ),
         (
             reply(Packet::AuthenticationRejected(
                 AuthenticationRejection::Unavailable,
             )),
-            vec![0, 4, 9, 1, 12, 1],
+            vec![0, 4, 10, 1, 12, 1],
         ),
         (
             reply(Packet::AuthenticationRejected(
                 AuthenticationRejection::Required,
             )),
-            vec![0, 4, 9, 1, 12, 2],
+            vec![0, 4, 10, 1, 12, 2],
         ),
     ]
 }

@@ -55,6 +55,13 @@ impl RequestChannel {
         self.request(Packet::RemoveTopic(topic_id)).await
     }
 
+    pub async fn disconnect_client(
+        &mut self,
+        client_id: ClientId,
+    ) -> Result<(), RequestExchangeError> {
+        self.request(Packet::DisconnectClient(client_id)).await
+    }
+
     pub async fn subscribe(&mut self, topic_id: TopicId) -> Result<(), RequestExchangeError> {
         self.request(Packet::Subscribe(topic_id)).await
     }
@@ -131,5 +138,8 @@ fn request_result(outcome: ReplyOutcome) -> Result<Option<ClientId>, RequestExch
             Err(RequestExchangeError::PublicationPermissionRejected(reason))
         }
         ReplyOutcome::TopicRejected(reason) => Err(RequestExchangeError::TopicRejected(reason)),
+        ReplyOutcome::DisconnectRejected(reason) => {
+            Err(RequestExchangeError::DisconnectRejected(reason))
+        }
     }
 }

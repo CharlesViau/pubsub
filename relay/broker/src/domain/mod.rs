@@ -1,5 +1,6 @@
 pub mod broker;
 pub mod client;
+pub mod client_disconnection_error;
 pub mod client_registry;
 pub mod message;
 pub mod presence;

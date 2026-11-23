@@ -4,6 +4,7 @@ mod delivery_queue;
 mod mailbox;
 mod queue_delivery_error;
 pub(crate) use crate::domain::client::mailbox::Mailbox;
+use crate::domain::client_disconnection_error::ClientDisconnectionError;
 use crate::domain::message::Message;
 use crate::domain::publication_errors::PublicationPermissionError;
 use crate::domain::subscription_error::SubscriptionError;
@@ -100,6 +101,29 @@ impl Client {
         }
         if self.role == ClientRole::Player {
             return Err(SubscriptionError::Unauthorized(self.id));
+        }
+        Ok(())
+    }
+
+    /// Whether this client may ask for other clients to be disconnected.
+    pub(crate) fn authorize_disconnection_request(&self) -> Result<(), ClientDisconnectionError> {
+        if !self.is_connected() {
+            return Err(ClientDisconnectionError::ClientNotConnected(self.id));
+        }
+        if self.role != ClientRole::Service {
+            return Err(ClientDisconnectionError::Unauthorized(self.id));
+        }
+        Ok(())
+    }
+
+    /// Whether this client may be disconnected because a service asked.
+    /// Services are not: they are run, and stopped, by their operator.
+    pub(crate) fn authorize_requested_disconnection(&self) -> Result<(), ClientDisconnectionError> {
+        if !self.is_connected() {
+            return Err(ClientDisconnectionError::ClientNotConnected(self.id));
+        }
+        if self.role != ClientRole::Player {
+            return Err(ClientDisconnectionError::NotAPlayer(self.id));
         }
         Ok(())
     }

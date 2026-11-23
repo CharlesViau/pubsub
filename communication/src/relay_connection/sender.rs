@@ -141,6 +141,19 @@ impl RelaySender {
             .map_err(RequestError::from)
     }
 
+    /// Disconnects a player from the relay. Services only.
+    ///
+    /// The player's connection ends with
+    /// [`ReceiveError::DisconnectedByService`](crate::ReceiveError), and
+    /// presence subscribers see
+    /// [`DisconnectReason::DisconnectedByService`](crate::DisconnectReason).
+    pub async fn disconnect_client(&mut self, client_id: ClientId) -> Result<(), RequestError> {
+        self.requests
+            .disconnect_client(client_id)
+            .await
+            .map_err(RequestError::from)
+    }
+
     pub async fn close(self) -> Result<(), CloseError> {
         self.session.close().await
     }

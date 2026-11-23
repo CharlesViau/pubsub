@@ -6,8 +6,8 @@
 mod fixtures;
 
 use communication::{
-    AuthenticationRejection, ClientId, DisconnectReason, PublishRejection, RequestError,
-    SubscriptionRejection, TopicId, TopicRejection,
+    AuthenticationRejection, ClientId, DisconnectReason, DisconnectRejection, PublishRejection,
+    ReceiveError, RequestError, SubscriptionRejection, TopicId, TopicRejection,
 };
 use fixtures::*;
 use std::collections::HashMap;
@@ -149,6 +149,66 @@ async fn players_and_reserved_identifiers_cannot_manage_topics() {
             Err(RequestError::TopicRejected(TopicRejection::Unauthorized)),
             Err(RequestError::TopicRejected(TopicRejection::Reserved)),
             Err(RequestError::TopicRejected(TopicRejection::Unauthorized))
+        )
+    ));
+}
+
+#[tokio::test]
+async fn a_game_server_disconnects_a_player_and_both_sides_learn_why() {
+    let relay = a_relay().build();
+    let mut game_server = relay.service().await;
+    game_server.subscribe(TopicId::PRESENCE).await.unwrap();
+    let mut player = relay.player("alice").await;
+    let player_id = id_of(&player);
+    let _arrival = next_presence(&mut game_server).await;
+
+    game_server.disconnect_client(player_id).await.unwrap();
+    let seen_by_player = complete(player.receive()).await.map(|_| ());
+    let departure = next_presence(&mut game_server).await;
+    let disconnected_again = game_server.disconnect_client(player_id).await;
+    let counted = relay.totals().clients_disconnected_by_service;
+    relay.close([game_server, player]).await;
+
+    assert!(matches!(
+        (seen_by_player, disconnected_again),
+        (
+            Err(ReceiveError::DisconnectedByService),
+            Err(RequestError::DisconnectRejected(
+                DisconnectRejection::ClientNotConnected
+            ))
+        )
+    ));
+    assert_eq!(
+        (departure, counted),
+        (
+            Presence::Disconnected {
+                client_id: player_id,
+                reason: DisconnectReason::DisconnectedByService,
+            },
+            1
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_player_cannot_have_another_player_disconnected() {
+    let relay = a_relay().build();
+    let mut player = relay.player("alice").await;
+    let mut another_player = relay.player("bob").await;
+
+    let by_player = player.disconnect_client(id_of(&another_player)).await;
+    let still_answered = another_player.subscribe(A_TOPIC).await;
+    relay.close([player, another_player]).await;
+
+    assert!(matches!(
+        (by_player, still_answered),
+        (
+            Err(RequestError::DisconnectRejected(
+                DisconnectRejection::Unauthorized
+            )),
+            Err(RequestError::SubscriptionRejected(
+                SubscriptionRejection::Unauthorized
+            ))
         )
     ));
 }

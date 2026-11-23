@@ -1,7 +1,7 @@
 use super::RequestProcessingError;
 use crate::{
-    AuthenticationRejection, ClientId, Credentials, DirectMessage, Publication,
-    PublicationPermissionRejection, PublishRejection, SubscriptionRejection, TopicId,
+    AuthenticationRejection, ClientId, Credentials, DirectMessage, DisconnectRejection,
+    Publication, PublicationPermissionRejection, PublishRejection, SubscriptionRejection, TopicId,
     TopicRejection,
 };
 use std::future::Future;
@@ -73,6 +73,15 @@ pub trait RequestHandler: Send + Sync {
         topic_id: TopicId,
     ) -> impl Future<Output = Result<Result<(), TopicRejection>, Self::Error>> + Send {
         let _ = topic_id;
+        async { Err(RequestProcessingError::UnexpectedRequest.into()) }
+    }
+
+    /// Disconnects another client at this client's request.
+    fn disconnect_client(
+        &self,
+        client_id: ClientId,
+    ) -> impl Future<Output = Result<Result<(), DisconnectRejection>, Self::Error>> + Send {
+        let _ = client_id;
         async { Err(RequestProcessingError::UnexpectedRequest.into()) }
     }
 

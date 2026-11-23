@@ -42,6 +42,7 @@ fn valid_inputs() -> Vec<Vec<u8>> {
         authentication_bytes(),
     ];
     inputs.extend(runtime_operation_wire_cases().map(|(_, bytes)| bytes));
+    inputs.extend(disconnection_wire_cases().map(|(_, bytes)| bytes));
     inputs.extend(presence_wire_cases().map(|(_, bytes)| bytes));
     inputs
 }

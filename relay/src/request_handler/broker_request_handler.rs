@@ -1,59 +1,80 @@
 use super::rate_limit::PublishBudget;
 use super::{
-    HandleRequestError, PublishRateLimit, SessionRefresher, publication, publication_permissions,
-    subscription, topics,
+    HandleRequestError, PublishRateLimit, SessionRefresher, disconnections, publication,
+    publication_permissions, subscription, topics,
 };
 use crate::metrics::RelayMetrics;
 use broker::{
-    ClientId, DirectMessenger, DispatchReport, PublicationPermissionManager, PublicationRequester,
-    Reliability, SubscriptionManager, TopicId, TopicManager,
+    ClientDisconnector, ClientId, DirectMessenger, DispatchReport, PublicationPermissionManager,
+    PublicationRequester, Reliability, SubscriptionManager, TopicId, TopicManager,
 };
 use communication::{
-    AuthenticationRejection, Credentials, DirectMessage, Publication,
+    AuthenticationRejection, Credentials, DirectMessage, DisconnectRejection, Publication,
     PublicationPermissionRejection, PublishRejection, RequestHandler, SubscriptionRejection,
     TopicRejection,
 };
 use std::sync::Arc;
 
-/// Answers one client's requests by calling the broker through its ports.
+/// The broker operations a request handler calls, one port per concern.
 ///
-/// Each port is a trait owned by the broker's application layer, so this
-/// handler never depends on how the broker is run.
+/// Each port is a trait owned by the broker's application layer and has its
+/// own type here, so a test can replace exactly one of them.
+pub struct BrokerPorts<
+    Publisher,
+    Subscriptions,
+    Permissions = Subscriptions,
+    Topics = Subscriptions,
+    Messenger = Subscriptions,
+    Disconnector = Subscriptions,
+> {
+    pub publisher: Publisher,
+    pub subscriptions: Subscriptions,
+    pub permissions: Permissions,
+    pub topics: Topics,
+    pub messenger: Messenger,
+    pub disconnector: Disconnector,
+}
+
+impl<Publisher, Broker: Clone> BrokerPorts<Publisher, Broker> {
+    /// Publishes through `publisher` and asks `broker` for everything else.
+    pub fn new(publisher: Publisher, broker: Broker) -> Self {
+        Self {
+            publisher,
+            subscriptions: broker.clone(),
+            permissions: broker.clone(),
+            topics: broker.clone(),
+            messenger: broker.clone(),
+            disconnector: broker,
+        }
+    }
+}
+
+/// Answers one client's requests by calling the broker through its ports,
+/// so this handler never depends on how the broker is run.
 pub struct BrokerRequestHandler<
     Publisher,
     Subscriptions,
     Permissions = Subscriptions,
     Topics = Subscriptions,
     Messenger = Subscriptions,
+    Disconnector = Subscriptions,
 > {
-    publisher: Publisher,
-    subscriptions: Subscriptions,
-    permissions: Permissions,
-    topics: Topics,
-    messenger: Messenger,
+    ports: BrokerPorts<Publisher, Subscriptions, Permissions, Topics, Messenger, Disconnector>,
     client_id: ClientId,
     session: Option<SessionRefresher>,
     publish_budget: Option<PublishBudget>,
     metrics: Option<Arc<RelayMetrics>>,
 }
 
-impl<Publisher, Subscriptions, Permissions, Topics, Messenger>
-    BrokerRequestHandler<Publisher, Subscriptions, Permissions, Topics, Messenger>
+impl<Publisher, Subscriptions, Permissions, Topics, Messenger, Disconnector>
+    BrokerRequestHandler<Publisher, Subscriptions, Permissions, Topics, Messenger, Disconnector>
 {
     pub fn new(
-        publisher: Publisher,
-        subscriptions: Subscriptions,
-        permissions: Permissions,
-        topics: Topics,
-        messenger: Messenger,
+        ports: BrokerPorts<Publisher, Subscriptions, Permissions, Topics, Messenger, Disconnector>,
         client_id: ClientId,
     ) -> Self {
         Self {
-            publisher,
-            subscriptions,
-            permissions,
-            topics,
-            messenger,
+            ports,
             client_id,
             session: None,
             publish_budget: None,
@@ -111,8 +132,9 @@ impl<
     Permissions: PublicationPermissionManager,
     Topics: TopicManager,
     Messenger: DirectMessenger,
+    Disconnector: ClientDisconnector,
 > RequestHandler
-    for BrokerRequestHandler<Publisher, Subscriptions, Permissions, Topics, Messenger>
+    for BrokerRequestHandler<Publisher, Subscriptions, Permissions, Topics, Messenger, Disconnector>
 {
     type PublicationOutput = Vec<DispatchReport>;
     type Error = HandleRequestError;
@@ -132,6 +154,7 @@ impl<
             return Ok(Err(PublishRejection::RateLimited));
         }
         let result = self
+            .ports
             .publisher
             .request_publish(
                 self.client_id,
@@ -148,6 +171,7 @@ impl<
         topic_id: communication::TopicId,
     ) -> Result<Result<(), SubscriptionRejection>, Self::Error> {
         let result = self
+            .ports
             .subscriptions
             .subscribe(self.client_id, TopicId(topic_id.0))
             .await;
@@ -159,6 +183,7 @@ impl<
         topic_id: communication::TopicId,
     ) -> Result<Result<(), SubscriptionRejection>, Self::Error> {
         let result = self
+            .ports
             .subscriptions
             .unsubscribe(self.client_id, TopicId(topic_id.0))
             .await;
@@ -171,6 +196,7 @@ impl<
         topic_id: communication::TopicId,
     ) -> Result<Result<(), SubscriptionRejection>, Self::Error> {
         let result = self
+            .ports
             .subscriptions
             .subscribe_client(self.client_id, ClientId(client_id.0), TopicId(topic_id.0))
             .await;
@@ -183,6 +209,7 @@ impl<
         topic_id: communication::TopicId,
     ) -> Result<Result<(), SubscriptionRejection>, Self::Error> {
         let result = self
+            .ports
             .subscriptions
             .unsubscribe_client(self.client_id, ClientId(client_id.0), TopicId(topic_id.0))
             .await;
@@ -195,6 +222,7 @@ impl<
         topic_id: communication::TopicId,
     ) -> Result<Result<(), PublicationPermissionRejection>, Self::Error> {
         let result = self
+            .ports
             .permissions
             .grant_publication(self.client_id, ClientId(client_id.0), TopicId(topic_id.0))
             .await;
@@ -207,6 +235,7 @@ impl<
         topic_id: communication::TopicId,
     ) -> Result<Result<(), PublicationPermissionRejection>, Self::Error> {
         let result = self
+            .ports
             .permissions
             .revoke_publication(self.client_id, ClientId(client_id.0), TopicId(topic_id.0))
             .await;
@@ -218,6 +247,7 @@ impl<
         message: DirectMessage<'_>,
     ) -> Result<Result<(), PublishRejection>, Self::Error> {
         let result = self
+            .ports
             .messenger
             .send_to_client(
                 self.client_id,
@@ -233,6 +263,7 @@ impl<
         topic_id: communication::TopicId,
     ) -> Result<Result<(), TopicRejection>, Self::Error> {
         let result = self
+            .ports
             .topics
             .create_topic(self.client_id, TopicId(topic_id.0))
             .await;
@@ -244,10 +275,23 @@ impl<
         topic_id: communication::TopicId,
     ) -> Result<Result<(), TopicRejection>, Self::Error> {
         let result = self
+            .ports
             .topics
             .remove_topic(self.client_id, TopicId(topic_id.0))
             .await;
         topics::response(result)
+    }
+
+    async fn disconnect_client(
+        &self,
+        client_id: communication::ClientId,
+    ) -> Result<Result<(), DisconnectRejection>, Self::Error> {
+        let result = self
+            .ports
+            .disconnector
+            .disconnect_client(self.client_id, ClientId(client_id.0))
+            .await;
+        disconnections::response(result)
     }
 
     async fn refresh_authentication(

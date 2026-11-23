@@ -5,7 +5,9 @@ use super::config::QuicServerConfig;
 use super::delivery_encoding_cache::DeliveryEncodingCache;
 use super::{ClientError, requests};
 use crate::metrics::RelayMetrics;
-use crate::request_handler::{BrokerRequestHandler, PublishRateLimit, SessionRefresher};
+use crate::request_handler::{
+    BrokerPorts, BrokerRequestHandler, PublishRateLimit, SessionRefresher,
+};
 use authentication::{AuthenticatedIdentity, AuthenticationGateway};
 use broker::commands::{ConnectClient, Disconnect};
 use broker::{BrokerHandle, Client, ClientId, ClientRole, DeliveryBatchError, DeliveryQueue};
@@ -314,11 +316,7 @@ impl ClientAcceptor {
         Option<watch::Receiver<Instant>>,
     ) {
         let mut handler = BrokerRequestHandler::new(
-            self.broker_handle.clone(),
-            self.broker_handle.clone(),
-            self.broker_handle.clone(),
-            self.broker_handle.clone(),
-            self.broker_handle.clone(),
+            BrokerPorts::new(self.broker_handle.clone(), self.broker_handle.clone()),
             client_id,
         )
         .with_metrics(self.metrics.clone());

@@ -2,6 +2,8 @@
 pub enum ClientDisconnectReason {
     Disconnected,
     ResynchronizationRequired,
+    /// A service asked for the client to be disconnected.
+    DisconnectedByService,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]

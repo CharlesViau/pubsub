@@ -1,6 +1,6 @@
 use super::{DecodeError, EncodeError};
 
-pub const PROTOCOL_VERSION: u8 = 9;
+pub const PROTOCOL_VERSION: u8 = 10;
 
 pub const MIN_FRAME_LENGTH_PREFIX_BYTES: usize = size_of::<u16>();
 pub const MAX_FRAME_LENGTH_PREFIX_BYTES: usize = MIN_FRAME_LENGTH_PREFIX_BYTES + size_of::<u32>();

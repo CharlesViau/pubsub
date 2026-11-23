@@ -4,6 +4,8 @@ use super::{ConnectionError, ReadError, ReadFrameError, WriteError};
 pub enum CloseReason {
     AuthenticationExpired,
     ResynchronizationRequired,
+    /// A service asked the relay to disconnect this client.
+    DisconnectedByService,
 }
 
 impl CloseReason {
@@ -34,6 +36,9 @@ impl CloseReason {
             code if code == u64::from(protocol::RESYNCHRONIZATION_REQUIRED_CODE) => {
                 Some(Self::ResynchronizationRequired)
             }
+            code if code == u64::from(protocol::DISCONNECTED_BY_SERVICE_CODE) => {
+                Some(Self::DisconnectedByService)
+            }
             _ => None,
         }
     }
@@ -42,6 +47,7 @@ impl CloseReason {
         match self {
             Self::AuthenticationExpired => protocol::AUTHENTICATION_EXPIRED_CODE,
             Self::ResynchronizationRequired => protocol::RESYNCHRONIZATION_REQUIRED_CODE,
+            Self::DisconnectedByService => protocol::DISCONNECTED_BY_SERVICE_CODE,
         }
     }
 
@@ -51,6 +57,7 @@ impl CloseReason {
             Self::ResynchronizationRequired => {
                 b"reliable delivery lost; resynchronization required"
             }
+            Self::DisconnectedByService => b"disconnected by a service",
         }
     }
 }

@@ -30,6 +30,7 @@ pub fn minimum_server_frame_length() -> usize {
         }),
         Packet::CreateTopic(TopicId(u32::MAX)),
         Packet::RemoveTopic(TopicId(u32::MAX)),
+        Packet::DisconnectClient(ClientId(u64::MAX)),
     ]
     .into_iter()
     .map(frame_length_with_maximum_request_id)

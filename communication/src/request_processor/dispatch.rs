@@ -28,6 +28,11 @@ pub(super) async fn respond<Handler: RequestHandler>(
             Packet::TopicRemoved,
             Packet::RemoveTopicRejected,
         ),
+        Packet::DisconnectClient(client_id) => acknowledge(
+            handler.disconnect_client(client_id).await?,
+            Packet::ClientDisconnected,
+            Packet::DisconnectClientRejected,
+        ),
         Packet::Authenticate(credentials) => Response {
             packet: match handler.refresh_authentication(credentials).await? {
                 Ok(client_id) => Packet::AuthenticationAccepted(client_id),

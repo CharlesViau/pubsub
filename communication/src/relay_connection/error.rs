@@ -5,8 +5,8 @@ pub use publication::SendPublicationError;
 
 use crate::MessageError;
 use crate::{
-    AuthenticationRejection, MessageEncodeError, PublicationPermissionRejection, PublishRejection,
-    SubscriptionRejection, TopicRejection, quic,
+    AuthenticationRejection, DisconnectRejection, MessageEncodeError,
+    PublicationPermissionRejection, PublishRejection, SubscriptionRejection, TopicRejection, quic,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -31,6 +31,8 @@ pub enum RequestError {
     AuthenticationRejected(AuthenticationRejection),
     #[error("reliable deliveries were lost; resynchronization is required")]
     ResynchronizationRequired,
+    #[error("a service disconnected this client; do not reconnect automatically")]
+    DisconnectedByService,
     #[error("encoding the request failed: {0}")]
     Encode(#[from] MessageEncodeError),
     #[error("writing the request failed: {0}")]
@@ -55,6 +57,8 @@ pub enum RequestError {
     SubscriptionRejected(SubscriptionRejection),
     #[error("the server rejected the topic operation: {0:?}")]
     TopicRejected(TopicRejection),
+    #[error("the server refused to disconnect the client: {0:?}")]
+    DisconnectRejected(DisconnectRejection),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -63,6 +67,8 @@ pub enum ReceiveError {
     AuthenticationExpired,
     #[error("reliable deliveries were lost; resynchronization is required")]
     ResynchronizationRequired,
+    #[error("a service disconnected this client; do not reconnect automatically")]
+    DisconnectedByService,
     #[error("the QUIC connection closed: {0}")]
     Connection(#[source] quic::ConnectionError),
     #[error("reading the delivery failed: {0}")]

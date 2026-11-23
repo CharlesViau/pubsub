@@ -10,6 +10,7 @@ pub struct RelayMetrics {
     authentications_rejected: AtomicU64,
     sessions_expired: AtomicU64,
     slow_clients_disconnected: AtomicU64,
+    clients_disconnected_by_service: AtomicU64,
     publications_rejected_busy: AtomicU64,
     publications_rate_limited: AtomicU64,
     unreliable_deliveries_dropped: AtomicU64,
@@ -31,6 +32,8 @@ pub struct RelayMetricsSnapshot {
     pub sessions_expired: u64,
     /// Clients disconnected because a reliable message overflowed their mailbox.
     pub slow_clients_disconnected: u64,
+    /// Players disconnected because a service asked for it.
+    pub clients_disconnected_by_service: u64,
     /// Publications rejected because the broker queue was full.
     pub publications_rejected_busy: u64,
     /// Player publications rejected by the publish rate limit.
@@ -68,6 +71,10 @@ impl RelayMetrics {
         count(&self.slow_clients_disconnected);
     }
 
+    pub(crate) fn client_disconnected_by_service(&self) {
+        count(&self.clients_disconnected_by_service);
+    }
+
     pub(crate) fn publication_rejected_busy(&self) {
         count(&self.publications_rejected_busy);
     }
@@ -94,6 +101,7 @@ impl RelayMetrics {
             authentications_rejected: read(&self.authentications_rejected),
             sessions_expired: read(&self.sessions_expired),
             slow_clients_disconnected: read(&self.slow_clients_disconnected),
+            clients_disconnected_by_service: read(&self.clients_disconnected_by_service),
             publications_rejected_busy: read(&self.publications_rejected_busy),
             publications_rate_limited: read(&self.publications_rate_limited),
             unreliable_deliveries_dropped: read(&self.unreliable_deliveries_dropped),

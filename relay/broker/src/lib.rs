@@ -5,6 +5,9 @@ mod infrastructure;
 pub use application::broker_task::command as commands;
 pub use application::broker_task::{BrokerCommand, BrokerTask, CommandInbox, ExecutableCommand};
 pub use application::direct_messages::{DirectMessageResult, DirectMessenger};
+pub use application::disconnections::{
+    ClientDisconnectionResult, ClientDisconnector, DisconnectionSubmissionError,
+};
 pub use application::publication_permissions::{
     PermissionSubmissionError, PublicationPermissionManager, PublicationPermissionResult,
 };
@@ -24,6 +27,7 @@ pub use domain::client::{
     DeliveryBatch, DeliveryBatchError, DeliveryQueue, DeliveryReceipt, InvalidDeliveryReceipt,
     QueueDeliveryError,
 };
+pub use domain::client_disconnection_error::ClientDisconnectionError;
 pub use domain::client_registry::{ClientNotConnected, DispatchReport, QueueMessageError};
 pub use domain::message::{Message, Reliability, WireFrame};
 pub use domain::presence::{PresenceEncoder, PresenceNotice};

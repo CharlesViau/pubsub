@@ -1,7 +1,8 @@
 use super::{ProtocolError, validate_request_id};
 use crate::{
-    AuthenticationRejection, ClientId, Frame, Packet, PublicationPermissionRejection,
-    PublishRejection, RequestId, SubscriptionRejection, TopicRejection,
+    AuthenticationRejection, ClientId, DisconnectRejection, Frame, Packet,
+    PublicationPermissionRejection, PublishRejection, RequestId, SubscriptionRejection,
+    TopicRejection,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +17,7 @@ pub enum ReplyKind {
     PublicationRevocation,
     TopicCreation,
     TopicRemoval,
+    ClientDisconnection,
 }
 
 impl ReplyKind {
@@ -31,6 +33,7 @@ impl ReplyKind {
             Packet::RevokePublication(_) => Ok(Self::PublicationRevocation),
             Packet::CreateTopic(_) => Ok(Self::TopicCreation),
             Packet::RemoveTopic(_) => Ok(Self::TopicRemoval),
+            Packet::DisconnectClient(_) => Ok(Self::ClientDisconnection),
             _ => Err(ProtocolError::UnexpectedPacket),
         }
     }
@@ -45,6 +48,7 @@ pub enum ReplyOutcome {
     SubscriptionRejected(SubscriptionRejection),
     PublicationPermissionRejected(PublicationPermissionRejection),
     TopicRejected(TopicRejection),
+    DisconnectRejected(DisconnectRejection),
 }
 
 pub(super) fn validate_reply(
@@ -65,7 +69,10 @@ pub(super) fn validate_reply(
         | (ReplyKind::PublicationGrant, Packet::PublicationGranted)
         | (ReplyKind::PublicationRevocation, Packet::PublicationRevoked)
         | (ReplyKind::TopicCreation, Packet::TopicCreated)
-        | (ReplyKind::TopicRemoval, Packet::TopicRemoved) => Ok(ReplyOutcome::Accepted),
+        | (ReplyKind::TopicRemoval, Packet::TopicRemoved)
+        | (ReplyKind::ClientDisconnection, Packet::ClientDisconnected) => {
+            Ok(ReplyOutcome::Accepted)
+        }
         (ReplyKind::Authentication, Packet::AuthenticationRejected(reason))
         | (_, Packet::AuthenticationRejected(reason @ AuthenticationRejection::Required)) => {
             Ok(ReplyOutcome::AuthenticationRejected(reason))
@@ -86,6 +93,9 @@ pub(super) fn validate_reply(
         (ReplyKind::TopicCreation, Packet::CreateTopicRejected(reason))
         | (ReplyKind::TopicRemoval, Packet::RemoveTopicRejected(reason)) => {
             Ok(ReplyOutcome::TopicRejected(reason))
+        }
+        (ReplyKind::ClientDisconnection, Packet::DisconnectClientRejected(reason)) => {
+            Ok(ReplyOutcome::DisconnectRejected(reason))
         }
         _ => Err(ProtocolError::UnexpectedPacket),
     }

@@ -27,6 +27,9 @@ impl PresenceEncoder for WirePresenceEncoder {
                     ClientDisconnectReason::ResynchronizationRequired => {
                         DisconnectReason::ResynchronizationRequired
                     }
+                    ClientDisconnectReason::DisconnectedByService => {
+                        DisconnectReason::DisconnectedByService
+                    }
                 },
             },
         };

@@ -1,7 +1,7 @@
 use super::super::{ConnectionError, ReadFrameError, WriteError};
 use crate::{
-    AuthenticationRejection, MessageEncodeError, MessageError, PublicationPermissionRejection,
-    PublishRejection, SubscriptionRejection, TopicRejection,
+    AuthenticationRejection, DisconnectRejection, MessageEncodeError, MessageError,
+    PublicationPermissionRejection, PublishRejection, SubscriptionRejection, TopicRejection,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -32,4 +32,6 @@ pub enum RequestExchangeError {
     PublicationPermissionRejected(PublicationPermissionRejection),
     #[error("the peer rejected the topic operation: {0:?}")]
     TopicRejected(TopicRejection),
+    #[error("the peer refused to disconnect the client: {0:?}")]
+    DisconnectRejected(DisconnectRejection),
 }

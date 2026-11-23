@@ -1,15 +1,15 @@
-//! Wire format of the operations added in protocol version 9: sender-stamped
+//! Wire format of the operations added in protocol version 9 (sender-stamped
 //! deliveries, direct messages, runtime topics, presence events and session
-//! refresh. The expected bytes are written out by hand, independently of the
-//! codec under test.
+//! refresh) and version 10 (a service disconnecting a player). The expected
+//! bytes are written out by hand, independently of the codec under test.
 
 use crate::fixtures::client_protocol::{a_client_protocol, encoded_frame};
 use crate::fixtures::server_protocol::a_server_protocol;
 use crate::fixtures::*;
 use protocol::{
-    AuthenticationRequest, ClientId, DecodeError, DirectMessage, Frame, FrameCodec, Packet,
-    PresenceEvent, ProtocolError, Reliability, ReplyKind, ReplyOutcome, RequestId, ServerProtocol,
-    ServerProtocolError, TopicId, TopicRejection,
+    AuthenticationRequest, ClientId, DecodeError, DirectMessage, DisconnectRejection, Frame,
+    FrameCodec, Packet, PresenceEvent, ProtocolError, Reliability, ReplyKind, ReplyOutcome,
+    RequestId, ServerProtocol, ServerProtocolError, TopicId, TopicRejection,
 };
 
 #[test]
@@ -52,7 +52,7 @@ fn presence_events_match_independent_wire_bytes_in_both_directions() {
 
 #[test]
 fn a_presence_event_followed_by_extra_bytes_is_rejected() {
-    let [_, (_, mut bytes)] = presence_wire_cases();
+    let [_, (_, mut bytes), _] = presence_wire_cases();
     bytes.push(0);
 
     assert_eq!(
@@ -107,6 +107,75 @@ fn topic_operations_and_direct_messages_expect_their_own_replies() {
             Ok(ReplyOutcome::Accepted),
             Err(ProtocolError::UnexpectedPacket),
         ]
+    );
+}
+
+#[test]
+fn disconnection_packets_match_independent_wire_bytes_in_both_directions() {
+    let cases = disconnection_wire_cases();
+
+    let encoded = cases.each_ref().map(|(frame, _)| encoded_frame(*frame));
+    let decoded = cases
+        .each_ref()
+        .map(|(_, bytes)| FrameCodec::default().decode(bytes).unwrap().unwrap().frame);
+
+    assert_eq!(
+        (encoded, decoded),
+        (
+            cases.each_ref().map(|(_, bytes)| bytes.clone()),
+            cases.each_ref().map(|(frame, _)| *frame)
+        )
+    );
+}
+
+#[test]
+fn a_disconnection_request_expects_its_own_reply() {
+    let protocol = a_client_protocol();
+    let reply = |reply: Packet<'_>| {
+        let kind = ReplyKind::for_request(Packet::DisconnectClient(A_PLAYER)).unwrap();
+        let bytes = encoded_frame(a_frame().with_packet(reply).build());
+        protocol.decode_reply(&bytes, a_frame().build().request_id, kind)
+    };
+
+    assert_eq!(
+        [
+            reply(Packet::ClientDisconnected),
+            reply(Packet::DisconnectClientRejected(
+                DisconnectRejection::Unauthorized
+            )),
+            reply(Packet::TopicRemoved),
+        ],
+        [
+            Ok(ReplyOutcome::Accepted),
+            Ok(ReplyOutcome::DisconnectRejected(
+                DisconnectRejection::Unauthorized
+            )),
+            Err(ProtocolError::UnexpectedPacket),
+        ]
+    );
+}
+
+#[test]
+fn a_disconnection_request_travels_on_the_request_stream_and_never_in_a_datagram() {
+    let protocol = a_server_protocol().build();
+    let request = Packet::DisconnectClient(A_PLAYER);
+    let on_the_stream = encoded_frame(a_frame().with_packet(request).build());
+    let in_a_datagram = encoded_frame(Frame {
+        request_id: RequestId::UNSOLICITED,
+        packet: request,
+    });
+
+    assert_eq!(
+        (
+            protocol
+                .decode_request(&on_the_stream)
+                .map(|decoded| decoded.map(|decoded| decoded.frame.packet)),
+            protocol.decode_unreliable_request(&in_a_datagram)
+        ),
+        (
+            Ok(Some(request)),
+            Err(ServerProtocolError::UnexpectedPacket)
+        )
     );
 }
 

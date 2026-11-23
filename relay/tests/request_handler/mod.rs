@@ -1,4 +1,5 @@
 mod delivery;
+mod disconnections;
 mod failures;
 mod outbound;
 mod publication_permissions;

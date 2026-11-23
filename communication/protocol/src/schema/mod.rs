@@ -1,6 +1,7 @@
 mod authentication;
 mod client_subscription;
 mod direct_message;
+mod disconnection;
 mod presence;
 mod publication_permission;
 mod topic_management;
@@ -8,6 +9,7 @@ mod topic_management;
 pub use authentication::{AuthenticationRejection, AuthenticationRequest};
 pub use client_subscription::ClientSubscription;
 pub use direct_message::DirectMessage;
+pub use disconnection::DisconnectRejection;
 pub use presence::{ConnectedClient, DisconnectReason, PresenceEvent};
 pub use publication_permission::{PublicationPermission, PublicationPermissionRejection};
 use serde::{Deserialize, Serialize};
@@ -145,6 +147,10 @@ pub enum Packet<'a> {
     RemoveTopic(TopicId),
     TopicRemoved,
     RemoveTopicRejected(TopicRejection),
+    /// A service asks the relay to disconnect a player.
+    DisconnectClient(ClientId),
+    ClientDisconnected,
+    DisconnectClientRejected(DisconnectRejection),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

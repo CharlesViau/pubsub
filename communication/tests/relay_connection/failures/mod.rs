@@ -2,6 +2,7 @@ mod authentication;
 mod connect;
 mod datagrams;
 mod deliveries;
+mod disconnections;
 mod publication_permissions;
 mod publications;
 mod replies;

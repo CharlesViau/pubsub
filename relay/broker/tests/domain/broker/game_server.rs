@@ -4,8 +4,9 @@
 use crate::fixtures::authentication::SUBJECT;
 use crate::fixtures::game_broker::*;
 use broker::{
-    ClientId, Message, PublicationPermissionError, Reliability, RequestPublishError,
-    SubscriptionError, TopicId, TopicManagementError,
+    ClientDisconnectReason, ClientDisconnectionError, ClientId, Message,
+    PublicationPermissionError, Reliability, RequestPublishError, SubscriptionError, TopicId,
+    TopicManagementError,
 };
 
 #[test]
@@ -226,5 +227,80 @@ fn direct_messages_follow_the_mailbox_overflow_rules_of_topic_messages() {
     assert_eq!(
         (after_unreliable_overflow, is_connected(&mut broker, PLAYER)),
         (true, false)
+    );
+}
+
+#[test]
+fn a_service_disconnects_a_player_and_everyone_is_told_why() {
+    let mut broker = a_game_broker();
+    broker.request_subscribe(SERVICE, PRESENCE).unwrap();
+    let connection = connect_player_recording_its_connection(&mut broker, PLAYER);
+
+    let disconnected = broker.request_disconnect_client(SERVICE, PLAYER);
+
+    assert_eq!(
+        (
+            disconnected,
+            connection.close_reasons(),
+            is_connected(&mut broker, PLAYER),
+            received(&mut broker, SERVICE),
+        ),
+        (
+            Ok(()),
+            vec![ClientDisconnectReason::DisconnectedByService],
+            false,
+            vec![
+                (PRESENCE, None, format!("+{}:{SUBJECT}", PLAYER.0)),
+                (
+                    PRESENCE,
+                    None,
+                    format!("-{}:DisconnectedByService", PLAYER.0)
+                ),
+            ]
+        )
+    );
+}
+
+#[test]
+fn only_a_service_may_disconnect_and_only_a_connected_player_can_be_disconnected() {
+    let mut broker = a_game_broker();
+    connect_player(&mut broker, PLAYER);
+    connect_player(&mut broker, ANOTHER_PLAYER);
+    connect_service(&mut broker, ANOTHER_SERVICE);
+
+    let outcomes = [
+        broker.request_disconnect_client(PLAYER, ANOTHER_PLAYER),
+        broker.request_disconnect_client(SERVICE, ANOTHER_SERVICE),
+        broker.request_disconnect_client(SERVICE, NOBODY),
+        broker.request_disconnect_client(NOBODY, PLAYER),
+    ];
+    let still_connected =
+        [PLAYER, ANOTHER_PLAYER, ANOTHER_SERVICE].map(|client| is_connected(&mut broker, client));
+
+    assert_eq!(
+        (outcomes, still_connected),
+        (
+            [
+                Err(ClientDisconnectionError::Unauthorized(PLAYER)),
+                Err(ClientDisconnectionError::NotAPlayer(ANOTHER_SERVICE)),
+                Err(ClientDisconnectionError::ClientNotConnected(NOBODY)),
+                Err(ClientDisconnectionError::ClientNotConnected(NOBODY)),
+            ],
+            [true, true, true]
+        )
+    );
+}
+
+#[test]
+fn a_player_that_was_disconnected_cannot_be_disconnected_again() {
+    let mut broker = a_game_broker();
+    connect_player(&mut broker, PLAYER);
+    broker.request_disconnect_client(SERVICE, PLAYER).unwrap();
+
+    let again = broker.request_disconnect_client(SERVICE, PLAYER);
+
+    assert_eq!(
+        again,
+        Err(ClientDisconnectionError::ClientNotConnected(PLAYER))
     );
 }

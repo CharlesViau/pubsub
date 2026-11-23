@@ -6,6 +6,7 @@ use crate::domain::client::{
     Client, ClientConnection, ClientDisconnectReason, ClientId, ClientRole, DeliveryBatch,
     DeliveryBatchError, DeliveryQueue, DeliveryReceipt,
 };
+use crate::domain::client_disconnection_error::ClientDisconnectionError;
 use crate::domain::client_registry::{
     ClientNotConnected, ClientRegistry, DispatchReport, QueueMessageError,
 };
@@ -19,6 +20,7 @@ use crate::domain::topic_registry::TopicRegistry;
 use crate::domain::topic_registry::error::{PublishError, TopicLookupError};
 
 mod direct_messages;
+mod disconnections;
 mod presence;
 mod runtime_topics;
 

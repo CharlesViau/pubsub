@@ -56,6 +56,17 @@ impl ScriptedPeer {
         packet
     }
 
+    pub(crate) async fn respond_to_disconnection(&mut self, reply: Reply) -> Packet<'static> {
+        let bytes = read_frame(&mut self.request_stream().await.requests).await;
+        let request = FrameCodec::default().decode(&bytes).unwrap().unwrap().frame;
+        let Packet::DisconnectClient(client_id) = request.packet else {
+            panic!("disconnection request expected");
+        };
+        let request_id = request.request_id;
+        self.write_reply(request_id, reply).await;
+        Packet::DisconnectClient(client_id)
+    }
+
     pub(crate) async fn respond_to_authentication(&mut self, reply: Reply) -> String {
         let bytes = read_frame(&mut self.request_stream().await.requests).await;
         let request = FrameCodec::default().decode(&bytes).unwrap().unwrap().frame;

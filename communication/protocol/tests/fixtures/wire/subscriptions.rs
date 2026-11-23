@@ -1,33 +1,33 @@
 pub fn subscribe_bytes() -> Vec<u8> {
     vec![
-        0, 16, 9, 136, 142, 152, 168, 192, 224, 128, 129, 1, 3, 196, 230, 136, 137, 1,
+        0, 16, 10, 136, 142, 152, 168, 192, 224, 128, 129, 1, 3, 196, 230, 136, 137, 1,
     ]
 }
 
 pub fn subscribe_accepted_bytes() -> Vec<u8> {
-    vec![0, 11, 9, 136, 142, 152, 168, 192, 224, 128, 129, 1, 4]
+    vec![0, 11, 10, 136, 142, 152, 168, 192, 224, 128, 129, 1, 4]
 }
 
 pub fn subscribe_rejected_bytes() -> Vec<u8> {
-    vec![0, 12, 9, 136, 142, 152, 168, 192, 224, 128, 129, 1, 5, 0]
+    vec![0, 12, 10, 136, 142, 152, 168, 192, 224, 128, 129, 1, 5, 0]
 }
 
 pub fn subscribe_broker_busy_bytes() -> Vec<u8> {
-    vec![0, 12, 9, 136, 142, 152, 168, 192, 224, 128, 129, 1, 5, 1]
+    vec![0, 12, 10, 136, 142, 152, 168, 192, 224, 128, 129, 1, 5, 1]
 }
 
 pub fn unsubscribe_bytes() -> Vec<u8> {
     vec![
-        0, 16, 9, 136, 142, 152, 168, 192, 224, 128, 129, 1, 6, 196, 230, 136, 137, 1,
+        0, 16, 10, 136, 142, 152, 168, 192, 224, 128, 129, 1, 6, 196, 230, 136, 137, 1,
     ]
 }
 
 pub fn unsubscribe_accepted_bytes() -> Vec<u8> {
-    vec![0, 11, 9, 136, 142, 152, 168, 192, 224, 128, 129, 1, 7]
+    vec![0, 11, 10, 136, 142, 152, 168, 192, 224, 128, 129, 1, 7]
 }
 
 pub fn unsubscribe_rejected_bytes() -> Vec<u8> {
-    vec![0, 12, 9, 136, 142, 152, 168, 192, 224, 128, 129, 1, 8, 0]
+    vec![0, 12, 10, 136, 142, 152, 168, 192, 224, 128, 129, 1, 8, 0]
 }
 
 pub fn subscription_permission_rejections() -> [(protocol::Packet<'static>, Vec<u8>); 4] {
@@ -36,19 +36,19 @@ pub fn subscription_permission_rejections() -> [(protocol::Packet<'static>, Vec<
     [
         (
             Packet::SubscribeRejected(SubscriptionRejection::Unauthorized),
-            vec![0, 12, 9, 136, 142, 152, 168, 192, 224, 128, 129, 1, 5, 2],
+            vec![0, 12, 10, 136, 142, 152, 168, 192, 224, 128, 129, 1, 5, 2],
         ),
         (
             Packet::UnsubscribeRejected(SubscriptionRejection::Unauthorized),
-            vec![0, 12, 9, 136, 142, 152, 168, 192, 224, 128, 129, 1, 8, 2],
+            vec![0, 12, 10, 136, 142, 152, 168, 192, 224, 128, 129, 1, 8, 2],
         ),
         (
             Packet::SubscribeRejected(SubscriptionRejection::ClientNotConnected),
-            vec![0, 12, 9, 136, 142, 152, 168, 192, 224, 128, 129, 1, 5, 3],
+            vec![0, 12, 10, 136, 142, 152, 168, 192, 224, 128, 129, 1, 5, 3],
         ),
         (
             Packet::UnsubscribeRejected(SubscriptionRejection::ClientNotConnected),
-            vec![0, 12, 9, 136, 142, 152, 168, 192, 224, 128, 129, 1, 8, 3],
+            vec![0, 12, 10, 136, 142, 152, 168, 192, 224, 128, 129, 1, 8, 3],
         ),
     ]
 }

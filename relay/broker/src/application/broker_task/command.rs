@@ -2,6 +2,7 @@ use crate::Broker;
 use crate::application::publication_permissions::PublicationPermissionResult;
 use crate::application::publisher::RequestPublishResult;
 use crate::domain::client::{Client, ClientConnection, ClientId, ClientRole};
+use crate::domain::client_disconnection_error::ClientDisconnectionError;
 use crate::domain::client_registry::{ClientNotConnected, DispatchReport};
 use crate::domain::message::Message;
 use crate::domain::publication_errors::RequestPublishError;
@@ -183,6 +184,20 @@ impl BrokerCommand for RequestSendToClient {
 
     fn execute(self, broker: &mut Broker) -> Self::Output {
         broker.request_send_to_client(self.requester_id, self.client_id, self.message)
+    }
+}
+
+#[derive(Debug)]
+pub struct RequestDisconnectClient {
+    pub requester_id: ClientId,
+    pub client_id: ClientId,
+}
+
+impl BrokerCommand for RequestDisconnectClient {
+    type Output = Result<(), ClientDisconnectionError>;
+
+    fn execute(self, broker: &mut Broker) -> Self::Output {
+        broker.request_disconnect_client(self.requester_id, self.client_id)
     }
 }
 

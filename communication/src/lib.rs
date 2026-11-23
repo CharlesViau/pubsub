@@ -12,9 +12,9 @@ pub use messaging::{
 };
 pub use protocol::{
     AuthenticationRejection, AuthenticationRequest as Credentials, ClientId, ConnectedClient,
-    Delivery, DirectMessage, DisconnectReason, PresenceEvent, PublicationPermissionRejection,
-    Publish as Publication, PublishRejection, Reliability, SubscriptionRejection, TopicId,
-    TopicRejection,
+    Delivery, DirectMessage, DisconnectReason, DisconnectRejection, PresenceEvent,
+    PublicationPermissionRejection, Publish as Publication, PublishRejection, Reliability,
+    SubscriptionRejection, TopicId, TopicRejection,
 };
 pub use relay_connection::{
     CloseError, ConnectError, ReceiveError, RelayConnection, RelayConnectionConfig, RelayReceiver,

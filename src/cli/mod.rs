@@ -112,6 +112,7 @@ fn log_totals(metrics: &RelayMetrics) {
         authentications_rejected = totals.authentications_rejected,
         sessions_expired = totals.sessions_expired,
         slow_clients_disconnected = totals.slow_clients_disconnected,
+        clients_disconnected_by_service = totals.clients_disconnected_by_service,
         publications_rejected_busy = totals.publications_rejected_busy,
         publications_rate_limited = totals.publications_rate_limited,
         unreliable_deliveries_dropped = totals.unreliable_deliveries_dropped,

@@ -98,6 +98,12 @@ impl ClientConnection for QuicClientConnection {
                 self.connection
                     .close_with_reason(CloseReason::ResynchronizationRequired);
             }
+            ClientDisconnectReason::DisconnectedByService => {
+                self.metrics.client_disconnected_by_service();
+                tracing::debug!("a service asked for a client to be disconnected");
+                self.connection
+                    .close_with_reason(CloseReason::DisconnectedByService);
+            }
         }
     }
 

@@ -2,7 +2,11 @@
 //! topic, a reserved range, and a direct-message topic.
 
 use crate::fixtures::authentication::an_authenticated_identity;
-use crate::fixtures::client_connection::an_open_connection;
+use crate::fixtures::client_connection::{
+    RecordingConnection, a_client_connection, an_open_connection,
+};
+use std::sync::Arc;
+
 use broker::{
     Broker, BrokerSettings, Client, ClientId, ClientRole, Message, PresenceEncoder, PresenceNotice,
     Reliability, TopicId,
@@ -12,6 +16,8 @@ pub const SERVICE: ClientId = ClientId(1);
 pub const PLAYER: ClientId = ClientId(2);
 pub const ANOTHER_PLAYER: ClientId = ClientId(3);
 pub const ANOTHER_SERVICE: ClientId = ClientId(4);
+/// An identifier no client ever connects with.
+pub const NOBODY: ClientId = ClientId(99);
 pub const A_TOPIC: TopicId = TopicId(10);
 pub const A_RUNTIME_TOPIC: TopicId = TopicId(11);
 pub const FIRST_RESERVED: TopicId = TopicId(1_000);
@@ -69,6 +75,24 @@ pub fn connect_player(broker: &mut Broker, client_id: ClientId) {
             an_open_connection(),
         ))
     );
+}
+
+/// Connects a player and hands back its connection, which records how the
+/// broker closes it.
+pub fn connect_player_recording_its_connection(
+    broker: &mut Broker,
+    client_id: ClientId,
+) -> Arc<RecordingConnection> {
+    let connection = a_client_connection();
+    assert!(
+        broker.register_client(Client::new_authenticated_with_connection(
+            client_id,
+            an_authenticated_identity(),
+            MAILBOX_CAPACITY,
+            connection.clone(),
+        ))
+    );
+    connection
 }
 
 pub fn a_message(topic_id: TopicId, reliability: Reliability) -> Message {

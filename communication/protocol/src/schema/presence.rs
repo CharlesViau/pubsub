@@ -25,6 +25,8 @@ pub struct ConnectedClient<'a> {
 pub enum DisconnectReason {
     Closed,
     ResynchronizationRequired,
+    /// A service asked the relay to disconnect the player.
+    DisconnectedByService,
 }
 
 impl<'a> PresenceEvent<'a> {

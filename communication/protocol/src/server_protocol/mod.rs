@@ -61,6 +61,7 @@ impl ServerProtocol for FrameServerProtocol {
             | Packet::Authenticate(_)
             | Packet::CreateTopic(_)
             | Packet::RemoveTopic(_)
+            | Packet::DisconnectClient(_)
             | Packet::Subscribe(_)
             | Packet::Unsubscribe(_)
             | Packet::SubscribeClient(_)

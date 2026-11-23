@@ -1,6 +1,7 @@
 mod broker_join_error;
 mod command_channel;
 mod direct_messages;
+mod disconnections;
 mod publication_permissions;
 mod publisher;
 mod request;

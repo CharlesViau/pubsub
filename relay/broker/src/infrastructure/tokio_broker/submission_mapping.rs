@@ -1,4 +1,5 @@
 use super::BrokerRequestError;
+use crate::application::disconnections::DisconnectionSubmissionError;
 use crate::application::publication_permissions::PermissionSubmissionError;
 use crate::application::publisher::PublishSubmissionError;
 use crate::application::subscriptions::SubscriptionSubmissionError;
@@ -59,6 +60,20 @@ pub(super) fn topic_submission_error<C>(
             TopicSubmissionError::BrokerClosed
         }
         BrokerRequestError::OutcomeUnknown => TopicSubmissionError::OutcomeUnknown,
+    }
+}
+
+pub(super) fn disconnection_submission_error<C>(
+    error: BrokerRequestError<TrySendError<C>>,
+) -> DisconnectionSubmissionError {
+    match error {
+        BrokerRequestError::NotAdmitted(TrySendError::Full(_)) => {
+            DisconnectionSubmissionError::CommandQueueFull
+        }
+        BrokerRequestError::NotAdmitted(TrySendError::Closed(_)) => {
+            DisconnectionSubmissionError::BrokerClosed
+        }
+        BrokerRequestError::OutcomeUnknown => DisconnectionSubmissionError::OutcomeUnknown,
     }
 }
 
