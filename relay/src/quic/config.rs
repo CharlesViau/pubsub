@@ -39,6 +39,11 @@ pub struct RelayLimits {
     /// the topics sharing that lane; order across topics is then no longer
     /// guaranteed.
     pub reliable_lanes: NonZeroUsize,
+    /// Connections that may be handshaking or waiting to authenticate at the
+    /// same time. A connection that never authenticates holds one of these
+    /// until its deadline, and only these, so silent connections cannot use
+    /// up the slots of authenticated clients. `None` applies no separate cap.
+    pub max_pending_connections: Option<NonZeroUsize>,
 }
 
 impl Default for RelayLimits {
@@ -49,6 +54,7 @@ impl Default for RelayLimits {
             service_mailbox_capacity: None,
             player_publish_rate: None,
             reliable_lanes: NonZeroUsize::MIN,
+            max_pending_connections: None,
         }
     }
 }

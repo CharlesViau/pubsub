@@ -87,6 +87,11 @@ impl RelayBuilder {
         self
     }
 
+    pub fn with_max_pending_connections(mut self, connections: usize) -> Self {
+        self.limits.max_pending_connections = NonZeroUsize::new(connections);
+        self
+    }
+
     pub fn with_liveness(mut self, keep_alive: Option<Duration>, idle_timeout: Duration) -> Self {
         self.connection_limits.keep_alive_interval = keep_alive;
         self.connection_limits.idle_timeout = Some(idle_timeout);
@@ -168,13 +173,42 @@ impl Relay {
         self.connect(self.player_config.clone(), Some(token)).await
     }
 
+    /// Whether a game client for `subject` gets in right now.
+    pub async fn admits_player(&self, subject: &str) -> Option<RelayConnection> {
+        let token = a_token(subject, A_LONG_LIFETIME);
+        self.try_connect(self.player_config.clone(), Some(&token))
+            .await
+    }
+
+    /// Completes the handshake as a game client would, then stays silent.
+    /// The connection lasts until the returned handle is closed or dropped.
+    pub async fn a_connection_that_never_authenticates(&self) -> quic::Connection {
+        let mut endpoint =
+            quic::Endpoint::client(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).unwrap();
+        endpoint.set_default_client_config(self.player_config.clone());
+        let connecting = endpoint
+            .connect(self.server.local_addr().unwrap(), SERVER_NAME)
+            .unwrap();
+        complete(connecting).await.unwrap()
+    }
+
     async fn connect(&self, tls: quic::ClientConfig, token: Option<&str>) -> RelayConnection {
+        self.try_connect(tls, token)
+            .await
+            .expect("the relay admits the connection")
+    }
+
+    async fn try_connect(
+        &self,
+        tls: quic::ClientConfig,
+        token: Option<&str>,
+    ) -> Option<RelayConnection> {
         let mut config =
             RelayConnectionConfig::new(self.server.local_addr().unwrap(), SERVER_NAME, tls);
         if let Some(token) = token {
             config = config.with_access_token(token);
         }
-        complete(RelayConnection::connect(config)).await.unwrap()
+        complete(RelayConnection::connect(config)).await.ok()
     }
 
     /// What the relay has counted so far.

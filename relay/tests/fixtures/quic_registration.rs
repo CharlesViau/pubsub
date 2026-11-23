@@ -108,6 +108,7 @@ pub(super) fn a_client_acceptor(broker_handle: BrokerHandle) -> ClientAcceptor {
         service_mailbox_capacity: capacity_for_two().get(),
         player_publish_rate: None,
         reliable_lanes: std::num::NonZeroUsize::MIN,
+        max_pending_connections: None,
         metrics: Default::default(),
         delivery_batch_size: capacity_for_two(),
         request_timeouts: RequestTimeouts::default(),

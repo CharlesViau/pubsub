@@ -60,7 +60,7 @@ fn a_broker_with_a_queued_delivery(connection: Arc<QuicClientConnection>) -> Bro
 
 async fn expire_delivery(
     acceptor: &ClientAcceptor,
-    connection: &QuicClientConnection,
+    connection: &Arc<QuicClientConnection>,
     broker: &mut Broker,
     inbox: &mut TokioCommandInbox,
 ) -> (bool, ClientError) {

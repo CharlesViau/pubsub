@@ -59,6 +59,7 @@ fn server_config(matches: &ArgMatches) -> Result<QuicServerConfig, clap::Error> 
             service_mailbox_capacity: Some(value(matches, "service-mailbox-capacity")),
             player_publish_rate: player_publish_rate(matches),
             reliable_lanes: value(matches, "reliable-lanes"),
+            max_pending_connections: Some(value(matches, "max-pending-connections")),
         },
         authentication: None,
         delivery_batch_size: value(matches, "delivery-batch-size"),

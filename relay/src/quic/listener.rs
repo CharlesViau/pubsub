@@ -4,6 +4,8 @@ use super::server::close_endpoint;
 use crate::metrics::count;
 use broker::ClientId;
 use communication::quic;
+use std::sync::Arc;
+use tokio::sync::Semaphore;
 use tokio::task::{JoinError, JoinSet};
 
 #[cfg(test)]
@@ -16,6 +18,8 @@ pub(super) struct ClientListener {
     client_tasks: JoinSet<Result<(), ClientError>>,
     next_client_id: Option<u64>,
     max_connections: usize,
+    /// Slots for connections that have not yet been admitted.
+    pending_slots: Arc<Semaphore>,
 }
 
 impl ClientListener {
@@ -24,12 +28,16 @@ impl ClientListener {
         client_acceptor: ClientAcceptor,
         max_connections: usize,
     ) -> Self {
+        let pending_connections = client_acceptor
+            .max_pending_connections
+            .map_or(max_connections, |limit| limit.get().min(max_connections));
         Self {
             endpoint,
             client_acceptor,
             client_tasks: JoinSet::new(),
             next_client_id: Some(1),
             max_connections,
+            pending_slots: Arc::new(Semaphore::new(pending_connections)),
         }
     }
 
@@ -70,12 +78,19 @@ impl ClientListener {
             incoming.refuse();
             return Ok(());
         }
+        let Ok(pending) = self.pending_slots.clone().try_acquire_owned() else {
+            count(&self.client_acceptor.metrics.connections_refused);
+            tracing::debug!("refused a connection: too many are waiting to authenticate");
+            incoming.refuse();
+            return Ok(());
+        };
         self.next_client_id = client_id.checked_add(1);
-        self.client_tasks.spawn(
-            self.client_acceptor
-                .clone()
-                .serve_connection(incoming, ClientId(client_id)),
-        );
+        self.client_tasks
+            .spawn(self.client_acceptor.clone().serve_connection(
+                incoming,
+                ClientId(client_id),
+                Some(pending),
+            ));
         Ok(())
     }
 

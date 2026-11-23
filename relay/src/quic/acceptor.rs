@@ -14,7 +14,7 @@ use communication::{MessageLimits, RequestProcessor};
 use std::future::Future;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
-use tokio::sync::watch;
+use tokio::sync::{OwnedSemaphorePermit, watch};
 use tokio::time::Instant;
 
 #[cfg(test)]
@@ -32,6 +32,7 @@ pub(super) struct ClientAcceptor {
     service_mailbox_capacity: usize,
     player_publish_rate: Option<PublishRateLimit>,
     reliable_lanes: NonZeroUsize,
+    pub(super) max_pending_connections: Option<NonZeroUsize>,
     delivery_batch_size: NonZeroUsize,
     request_timeouts: RequestTimeouts,
     authentication: Option<Arc<dyn AuthenticationGateway>>,
@@ -51,6 +52,7 @@ impl ClientAcceptor {
             service_mailbox_capacity: config.service_mailbox_capacity(),
             player_publish_rate: config.limits.player_publish_rate,
             reliable_lanes: config.limits.reliable_lanes,
+            max_pending_connections: config.limits.max_pending_connections,
             delivery_batch_size: config.delivery_batch_size,
             request_timeouts: config.request_timeouts,
             authentication: config.authentication.clone(),
@@ -63,10 +65,14 @@ impl ClientAcceptor {
         self
     }
 
+    /// Serves one connection from handshake to disconnection. `pending` is
+    /// the admission slot the connection occupies until it has proven who it
+    /// is; it is released as soon as admission succeeds or fails.
     pub(super) async fn serve_connection(
         self,
         incoming: quic::Incoming,
         client_id: ClientId,
+        pending: Option<OwnedSemaphorePermit>,
     ) -> Result<(), ClientError> {
         let connection = quic::QuicConnection::new(incoming.await?, self.message_limits);
         let admission = match authenticate_connection(
@@ -85,6 +91,7 @@ impl ClientAcceptor {
                 return result;
             }
         };
+        drop(pending);
         let role = match &admission {
             ConnectionAdmission::VerifiedService => "service",
             ConnectionAdmission::AuthenticatedPlayer(_) => "player",
@@ -191,6 +198,36 @@ impl ClientAcceptor {
         }
     }
 
+    /// Sends the client its pending messages until the connection ends,
+    /// either as part of the caller's task or on a task of its own.
+    fn deliver(
+        &self,
+        connection: &Arc<QuicClientConnection>,
+        client_id: ClientId,
+        on_own_task: bool,
+    ) -> impl Future<Output = Result<(), ClientError>> + use<> {
+        let connection = connection.clone();
+        let broker_handle = self.broker_handle.clone();
+        let delivery_cache = self.delivery_cache.clone();
+        let (batch_size, lanes) = (self.delivery_batch_size, self.reliable_lanes);
+        let delivering = async move {
+            connection
+                .deliver_messages(&broker_handle, client_id, delivery_cache, batch_size, lanes)
+                .await
+        };
+        async move {
+            if !on_own_task {
+                return delivering.await;
+            }
+            let mut task = AbortOnDrop(tokio::spawn(delivering));
+            match (&mut task.0).await {
+                Ok(result) => result,
+                Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+                Err(_) => Err(ClientError::DeliveryTaskStopped),
+            }
+        }
+    }
+
     async fn register_client(&self, client: Client) -> Result<(), ClientError> {
         if self.broker_handle.request(ConnectClient { client }).await? {
             Ok(())
@@ -201,11 +238,16 @@ impl ClientAcceptor {
 
     async fn serve_until_expiration(
         &self,
-        connection: &QuicClientConnection,
+        connection: &Arc<QuicClientConnection>,
         client_id: ClientId,
         requests: Option<IncomingRequests>,
         session: Option<PlayerSession>,
     ) -> Result<(), ClientError> {
+        // A service carries every player's traffic in both directions. Its
+        // deliveries get a task of their own so that sending to the game
+        // server and receiving from it can use two cores. A player's light
+        // traffic stays on a single task.
+        let deliveries_on_own_task = session.is_none();
         let (handler, expiry) = self.request_processor(client_id, session);
         let receiving = requests::handle_requests(
             connection.connection(),
@@ -220,13 +262,7 @@ impl ClientAcceptor {
                 .await
                 .map_err(ClientError::from)
         };
-        let sending = connection.deliver_messages(
-            &self.broker_handle,
-            client_id,
-            self.delivery_cache.clone(),
-            self.delivery_batch_size,
-            self.reliable_lanes,
-        );
+        let sending = self.deliver(connection, client_id, deliveries_on_own_task);
         let serving = async {
             let (received, sent, published) = tokio::join!(
                 close_when_done(connection.connection(), receiving),
@@ -280,6 +316,16 @@ impl ClientAcceptor {
             });
         }
         (RequestProcessor::new(handler, self.message_limits), expiry)
+    }
+}
+
+/// Stops a spawned task when the future that owns it is dropped, so a
+/// connection never leaves work running after it has ended.
+struct AbortOnDrop<T>(tokio::task::JoinHandle<T>);
+
+impl<T> Drop for AbortOnDrop<T> {
+    fn drop(&mut self) {
+        self.0.abort();
     }
 }
 

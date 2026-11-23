@@ -57,6 +57,8 @@ pub(super) enum ClientError {
     BrokerClosed,
     #[error("broker reply was lost")]
     ReplyLost,
+    #[error("the delivery task stopped before the connection ended")]
+    DeliveryTaskStopped,
     #[error("reply stream is closed")]
     ReplyStreamClosed,
     #[error("connection failed: {0}")]

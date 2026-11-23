@@ -432,6 +432,37 @@ async fn a_receiver_that_is_already_waiting_is_woken_by_its_first_reliable_deliv
 }
 
 #[tokio::test]
+async fn connections_that_never_authenticate_cannot_take_the_slots_of_real_clients() {
+    let relay = a_relay().with_max_pending_connections(1).build();
+    let player = relay.player("alice").await;
+    let another_player = relay.player("bob").await;
+
+    let silent = relay.a_connection_that_never_authenticates().await;
+    let while_the_slot_is_held = relay.admits_player("carol").await.is_some();
+    silent.close(0_u32.into(), b"gave up");
+    let mut after_it_left = None;
+    for _ in 0..40 {
+        after_it_left = relay.admits_player("carol").await;
+        if after_it_left.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let refused = relay.totals().connections_refused;
+    let admitted_after = after_it_left.is_some();
+    relay
+        .close([player, another_player].into_iter().chain(after_it_left))
+        .await;
+
+    assert_eq!(
+        (while_the_slot_is_held, admitted_after, refused >= 1),
+        (false, true, true),
+        "authenticated players keep their connections while one silent connection \
+         holds the only admission slot"
+    );
+}
+
+#[tokio::test]
 async fn the_relay_counts_connections_and_the_publications_it_turns_away() {
     let relay = a_relay().with_player_publish_rate(1, 1).build();
     let mut game_server = relay.service().await;
@@ -483,4 +514,33 @@ async fn without_keep_alives_a_quiet_connection_is_dropped() {
     relay.close([game_server]).await;
 
     assert!(after_silence.is_err());
+}
+
+/// Not a pass/fail check: prints how many reliable publications per second
+/// one connection achieves one at a time and in batches.
+/// Run with `cargo test --release --test game_server_flow measure -- --ignored --nocapture`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "a measurement, run on demand"]
+async fn measure_reliable_publication_rates() {
+    const PUBLICATIONS: usize = 20_000;
+    let relay = a_relay().build();
+    let mut game_server = relay.service().await;
+    let batch: Vec<(TopicId, &[u8])> = vec![(A_TOPIC, A_PAYLOAD); PUBLICATIONS];
+
+    let started = std::time::Instant::now();
+    for &(topic, payload) in &batch {
+        game_server.publish(topic, payload).await.unwrap();
+    }
+    let one_at_a_time = PUBLICATIONS as f64 / started.elapsed().as_secs_f64();
+    let started = std::time::Instant::now();
+    let outcomes = game_server.publish_batch(&batch).await.unwrap();
+    let batched = PUBLICATIONS as f64 / started.elapsed().as_secs_f64();
+    relay.close([game_server]).await;
+
+    assert!(outcomes.iter().all(Result::is_ok));
+    println!(
+        "reliable publications per second on loopback: {one_at_a_time:.0} one at a time, \
+         {batched:.0} batched ({:.1}x)",
+        batched / one_at_a_time
+    );
 }
