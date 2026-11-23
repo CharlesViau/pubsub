@@ -1,6 +1,7 @@
 use super::ClientError;
 use super::acceptor::ClientAcceptor;
 use super::server::close_endpoint;
+use crate::metrics::count;
 use broker::ClientId;
 use communication::quic;
 use tokio::task::{JoinError, JoinSet};
@@ -56,10 +57,16 @@ impl ClientListener {
     fn admit_connection(&mut self, incoming: quic::Incoming) -> Result<(), JoinError> {
         self.join_finished_clients()?;
         let Some(client_id) = self.next_client_id else {
+            count(&self.client_acceptor.metrics.connections_refused);
             incoming.refuse();
             return Ok(());
         };
         if self.client_tasks.len() >= self.max_connections {
+            count(&self.client_acceptor.metrics.connections_refused);
+            tracing::debug!(
+                limit = self.max_connections,
+                "refused a connection at the connection limit"
+            );
             incoming.refuse();
             return Ok(());
         }

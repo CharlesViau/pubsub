@@ -1,5 +1,6 @@
 use super::ClientError;
 use super::delivery_encoding_cache::DeliveryEncodingCache;
+use crate::metrics::{RelayMetrics, count};
 use crate::reliability::delivery_reliability;
 use broker::commands::NextDeliveryBatch;
 use broker::{
@@ -18,6 +19,7 @@ use tokio::sync::futures::Notified;
 pub(super) struct QuicClientConnection {
     connection: QuicConnection,
     ready: Notify,
+    metrics: Arc<RelayMetrics>,
 }
 
 impl QuicClientConnection {
@@ -25,7 +27,13 @@ impl QuicClientConnection {
         Self {
             connection,
             ready: Notify::new(),
+            metrics: Arc::default(),
         }
+    }
+
+    pub(super) fn with_metrics(mut self, metrics: Arc<RelayMetrics>) -> Self {
+        self.metrics = metrics;
+        self
     }
 
     pub(super) fn connection(&self) -> &QuicConnection {
@@ -57,7 +65,7 @@ impl QuicClientConnection {
                     .await?
             {
                 let (messages, receipt) = batch.into_parts();
-                send_batch(&mut sender, &delivery_cache, messages).await?;
+                send_batch(&mut sender, &delivery_cache, messages, &self.metrics).await?;
                 completed = Some(receipt);
             }
         }
@@ -82,6 +90,8 @@ impl ClientConnection for QuicClientConnection {
                 self.connection.close(1_u32.into(), b"client disconnected");
             }
             ClientDisconnectReason::ResynchronizationRequired => {
+                count(&self.metrics.slow_clients_disconnected);
+                tracing::debug!("a reliable message overflowed a client mailbox; disconnecting it");
                 self.connection
                     .close_with_reason(CloseReason::ResynchronizationRequired);
             }
@@ -117,26 +127,36 @@ async fn send_batch(
     sender: &mut FrameSender,
     delivery_cache: &DeliveryEncodingCache,
     messages: Vec<Arc<Message>>,
+    metrics: &RelayMetrics,
 ) -> Result<(), ClientError> {
     for message in messages {
         let frame = delivery_cache.encode(&message)?;
-        send_delivery(sender, frame, message.reliability).await?;
+        send_delivery(sender, frame, message.reliability, metrics).await?;
     }
     Ok(())
 }
 
+/// Sends one delivery. An unreliable delivery that cannot travel as a
+/// datagram is dropped, which is allowed for unreliable traffic, but counted
+/// so that oversized publications do not vanish unnoticed.
 async fn send_delivery(
     sender: &mut FrameSender,
     frame: Bytes,
     reliability: Reliability,
+    metrics: &RelayMetrics,
 ) -> Result<(), ClientError> {
+    let frame_bytes = frame.len();
     match sender.send(frame, delivery_reliability(reliability)).await {
-        Ok(())
-        | Err(SendFrameError::Datagram(
-            SendDatagramError::TooLarge
+        Ok(()) => Ok(()),
+        Err(SendFrameError::Datagram(
+            reason @ (SendDatagramError::TooLarge
             | SendDatagramError::UnsupportedByPeer
-            | SendDatagramError::Disabled,
-        )) => Ok(()),
+            | SendDatagramError::Disabled),
+        )) => {
+            count(&metrics.unreliable_deliveries_dropped);
+            tracing::trace!(frame_bytes, %reason, "dropped an unreliable delivery");
+            Ok(())
+        }
         Err(error) => Err(error.into()),
     }
 }

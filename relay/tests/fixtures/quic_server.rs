@@ -28,10 +28,12 @@ pub fn a_server_with_a_panicked_broker() -> QuicServer {
     let _reply = broker.handle().try_send(PanicCommand).unwrap();
     let endpoint = a_server_endpoint();
     let broker_handle = broker.handle().clone();
-    let server_task = super::super::supervise_connections(endpoint.clone(), config, broker);
+    let server_task =
+        super::super::supervise_connections(endpoint.clone(), config, broker, Default::default());
     QuicServer {
         endpoint,
         broker_handle,
+        metrics: Default::default(),
         server_task: Some(tokio::spawn(server_task)),
     }
 }
@@ -107,6 +109,7 @@ fn with_task(
     QuicServer {
         endpoint: Endpoint::client(address).unwrap(),
         broker_handle,
+        metrics: Default::default(),
         server_task: Some(tokio::spawn(task)),
     }
 }

@@ -20,6 +20,8 @@ pub(crate) struct ServerOptions {
     pub oidc: Option<OidcConfig>,
     pub worker_threads: Option<NonZeroUsize>,
     pub shutdown_timeout: Duration,
+    pub log_level: tracing::Level,
+    pub stats_interval: Option<Duration>,
     pub server: QuicServerConfig,
 }
 
@@ -36,6 +38,8 @@ impl ServerOptions {
             oidc: oidc_config(&matches),
             worker_threads: matches.get_one("workers").copied(),
             shutdown_timeout: shutdown_timeout(&matches)?,
+            log_level: value(&matches, "log-level"),
+            stats_interval: stats_interval(&matches),
             server: server_config(&matches)?,
         })
     }
@@ -79,6 +83,11 @@ fn server_config(matches: &ArgMatches) -> Result<QuicServerConfig, clap::Error> 
         .validate()
         .map_err(|error| server_command().error(ErrorKind::ValueValidation, error.to_string()))?;
     Ok(config)
+}
+
+fn stats_interval(matches: &ArgMatches) -> Option<Duration> {
+    let seconds = value::<u64>(matches, "stats-interval-secs");
+    (seconds != 0).then(|| Duration::from_secs(seconds))
 }
 
 fn player_publish_rate(matches: &ArgMatches) -> Option<PublishRateLimit> {

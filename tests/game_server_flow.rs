@@ -294,6 +294,32 @@ async fn a_player_beyond_its_publish_rate_is_rejected() {
 }
 
 #[tokio::test]
+async fn the_relay_counts_connections_and_the_publications_it_turns_away() {
+    let relay = a_relay().with_player_publish_rate(1, 1).build();
+    let mut game_server = relay.service().await;
+    let mut player = relay.player("alice").await;
+    game_server
+        .grant_publication(id_of(&player), A_TOPIC)
+        .await
+        .unwrap();
+
+    player.publish(A_TOPIC, A_PAYLOAD).await.unwrap();
+    let _ = player.publish(A_TOPIC, A_PAYLOAD).await;
+    let _ = player.publish(A_TOPIC, A_PAYLOAD).await;
+    let totals = relay.totals();
+    relay.close([game_server, player]).await;
+
+    assert_eq!(
+        (
+            totals.connections_accepted,
+            totals.publications_rate_limited,
+            totals.connections_refused
+        ),
+        (2, 2, 0)
+    );
+}
+
+#[tokio::test]
 async fn keep_alives_carry_a_quiet_connection_past_the_idle_timeout() {
     let idle_timeout = Duration::from_millis(900);
     let relay = a_relay()

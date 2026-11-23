@@ -1,11 +1,13 @@
 use super::acceptor::ClientAcceptor;
 use super::listener::ClientListener;
 use super::{QuicServerConfig, QuicServerError, QuicTrafficObserver};
+use crate::metrics::RelayMetrics;
 use broker::commands::CaptureClientConnections;
 use broker::{Broker, BrokerHandle, RunningBroker};
 use communication::quic;
 use std::io;
 use std::net::SocketAddr;
+use std::sync::Arc;
 use tokio::task::JoinHandle;
 
 const SERVER_SHUTDOWN: quic::VarInt = quic::VarInt::from_u32(0);
@@ -13,6 +15,7 @@ const SERVER_SHUTDOWN: quic::VarInt = quic::VarInt::from_u32(0);
 pub struct QuicServer {
     endpoint: quic::Endpoint,
     broker_handle: BrokerHandle,
+    metrics: Arc<RelayMetrics>,
     server_task: Option<JoinHandle<Result<Broker, QuicServerError>>>,
 }
 
@@ -27,12 +30,25 @@ impl QuicServer {
         let endpoint = quic::Endpoint::server(quic_server_config, address)?;
         let broker = RunningBroker::start(config.create_broker(), config.command_capacity);
         let broker_handle = broker.handle().clone();
-        let server_task = tokio::spawn(supervise_connections(endpoint.clone(), config, broker));
+        let metrics = Arc::new(RelayMetrics::default());
+        let server_task = tokio::spawn(supervise_connections(
+            endpoint.clone(),
+            config,
+            broker,
+            metrics.clone(),
+        ));
         Ok(Self {
             endpoint,
             broker_handle,
+            metrics,
             server_task: Some(server_task),
         })
+    }
+
+    /// Running totals of refused connections, dropped deliveries and other
+    /// events worth watching. The handle stays valid after shutdown.
+    pub fn metrics(&self) -> Arc<RelayMetrics> {
+        self.metrics.clone()
     }
 
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
@@ -72,8 +88,10 @@ async fn supervise_connections(
     endpoint: quic::Endpoint,
     config: QuicServerConfig,
     mut broker: RunningBroker,
+    metrics: Arc<RelayMetrics>,
 ) -> Result<Broker, QuicServerError> {
-    let client_acceptor = ClientAcceptor::new(broker.handle().clone(), &config);
+    let client_acceptor =
+        ClientAcceptor::new(broker.handle().clone(), &config).with_metrics(metrics);
     let listener = ClientListener::new(
         endpoint.clone(),
         client_acceptor,

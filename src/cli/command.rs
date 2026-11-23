@@ -10,6 +10,8 @@ const DEFAULT_MAILBOX_CAPACITY: &str = "256";
 const DEFAULT_SERVICE_MAILBOX_CAPACITY: &str = "4096";
 const DEFAULT_KEEP_ALIVE_SECS: &str = "10";
 const DEFAULT_IDLE_TIMEOUT_SECS: &str = "30";
+const DEFAULT_LOG_LEVEL: &str = "info";
+const DEFAULT_STATS_INTERVAL_SECS: &str = "60";
 const DEFAULT_TOPIC_CAPACITY: &str = "256";
 const DEFAULT_MAX_CONNECTIONS: &str = "1024";
 const DEFAULT_DELIVERY_CACHE_CAPACITY: &str = "1024";
@@ -27,6 +29,26 @@ pub(super) fn server_command() -> Command {
         .args(request_timeout_arguments())
         .args(liveness_arguments())
         .args(player_limit_arguments())
+        .args(observability_arguments())
+}
+
+fn observability_arguments() -> [Arg; 2] {
+    [
+        Arg::new("log-level")
+            .long("log-level")
+            .value_name("LEVEL")
+            .value_parser(value_parser!(tracing::Level))
+            .default_value(DEFAULT_LOG_LEVEL)
+            .help(
+                "Most verbose level written to standard error: error, warn, info, debug or trace",
+            ),
+        Arg::new("stats-interval-secs")
+            .long("stats-interval-secs")
+            .value_name("SECONDS")
+            .value_parser(value_parser!(u64))
+            .default_value(DEFAULT_STATS_INTERVAL_SECS)
+            .help("How often to log the relay's running totals; 0 disables the report"),
+    ]
 }
 
 fn liveness_arguments() -> [Arg; 2] {

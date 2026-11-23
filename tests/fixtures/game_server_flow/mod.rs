@@ -2,7 +2,8 @@ use ::authentication::{
     AuthenticatedIdentity, AuthenticationError, AuthenticationFuture, AuthenticationGateway,
 };
 use ::relay::{
-    ConnectionLimits, PublishRateLimit, QuicServer, QuicServerConfig, RelayLimits, TopicConfig,
+    ConnectionLimits, PublishRateLimit, QuicServer, QuicServerConfig, RelayLimits,
+    RelayMetricsSnapshot, TopicConfig,
 };
 use communication::quic::tls::{
     client_config_from_pem, client_config_with_identity_from_pem,
@@ -158,6 +159,11 @@ impl Relay {
             config = config.with_access_token(token);
         }
         complete(RelayConnection::connect(config)).await.unwrap()
+    }
+
+    /// What the relay has counted so far.
+    pub fn totals(&self) -> RelayMetricsSnapshot {
+        self.server.metrics().snapshot()
     }
 
     pub async fn close(self, clients: impl IntoIterator<Item = RelayConnection>) {

@@ -1,5 +1,7 @@
 use super::fixtures::*;
+use crate::cli::ServerOptions;
 use clap::error::ErrorKind;
+use std::time::Duration;
 
 #[test]
 fn oidc_authentication_is_disabled_without_an_issuer() {
@@ -273,6 +275,84 @@ fn zero_limits_are_rejected() {
             |result| matches!(result, Err(error) if error.kind() == ErrorKind::ValueValidation)
         )
     );
+}
+
+#[test]
+fn the_new_limits_have_working_defaults_and_can_be_set() {
+    let defaults = server_arguments().parse().unwrap();
+    let configured = server_arguments()
+        .with_option("--service-mailbox-capacity", "9000")
+        .with_option("--max-topics", "12")
+        .with_option("--player-publish-rate", "30")
+        .with_option("--keep-alive-secs", "3")
+        .with_option("--idle-timeout-secs", "20")
+        .with_option("--stats-interval-secs", "0")
+        .with_option("--log-level", "debug")
+        .parse()
+        .unwrap();
+    let limits = |options: &ServerOptions| {
+        let server = &options.server;
+        (
+            server
+                .limits
+                .service_mailbox_capacity
+                .map(|capacity| capacity.get()),
+            server.limits.max_topics.get(),
+            server
+                .limits
+                .player_publish_rate
+                .map(|rate| (rate.per_second.get(), rate.burst.get())),
+            server.connection_limits.keep_alive_interval,
+            server.connection_limits.idle_timeout,
+            options.stats_interval,
+            options.log_level,
+        )
+    };
+
+    assert_eq!(
+        (limits(&defaults), limits(&configured)),
+        (
+            (
+                Some(4096),
+                65_536,
+                None,
+                Some(Duration::from_secs(10)),
+                Some(Duration::from_secs(30)),
+                Some(Duration::from_secs(60)),
+                tracing::Level::INFO,
+            ),
+            (
+                Some(9000),
+                12,
+                Some((30, 30)),
+                Some(Duration::from_secs(3)),
+                Some(Duration::from_secs(20)),
+                None,
+                tracing::Level::DEBUG,
+            )
+        )
+    );
+}
+
+#[test]
+fn inconsistent_liveness_and_reserved_topics_are_rejected() {
+    let results = [
+        server_arguments()
+            .with_option("--keep-alive-secs", "30")
+            .with_option("--idle-timeout-secs", "30")
+            .parse(),
+        server_arguments()
+            .with_option("--topic", &u32::MAX.to_string())
+            .parse(),
+        server_arguments()
+            .with_option("--player-publish-burst", "5")
+            .parse(),
+        server_arguments()
+            .with_option("--log-level", "loud")
+            .parse(),
+    ];
+
+    assert!(results.iter().all(Result::is_err));
 }
 
 #[test]

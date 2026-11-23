@@ -6,7 +6,7 @@ mod options;
 pub(crate) use error::ServerError;
 pub(crate) use options::ServerOptions;
 
-use ::relay::{QuicServer, QuicServerError};
+use ::relay::{QuicServer, QuicServerError, RelayMetrics};
 use communication::quic;
 use communication::quic::tls::{server_config_from_pem, server_config_with_client_auth_from_pem};
 use std::future::Future;
@@ -14,12 +14,14 @@ use std::io;
 use std::num::NonZeroUsize;
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::runtime::{Builder, Runtime};
 
 pub(crate) fn run() -> ExitCode {
     let options =
         ServerOptions::try_parse_from(std::env::args_os()).unwrap_or_else(|error| error.exit());
+    start_logging(options.log_level);
     match start(options) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -27,6 +29,15 @@ pub(crate) fn run() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Writes log events to standard error, leaving standard output to the
+/// listening announcement that scripts wait for.
+fn start_logging(level: tracing::Level) {
+    let _ = tracing_subscriber::fmt()
+        .with_max_level(level)
+        .with_writer(io::stderr)
+        .try_init();
 }
 
 fn start(options: ServerOptions) -> Result<(), ServerError> {
@@ -69,7 +80,43 @@ async fn serve(mut options: ServerOptions, tls: quic::ServerConfig) -> Result<()
         .local_addr()
         .map_err(|error| listen_error(error.into()))?;
     println!("QUIC server listening on {address}. Press Ctrl+C to stop.");
-    serve_until(server, tokio::signal::ctrl_c(), options.shutdown_timeout).await
+    tracing::info!(%address, "relay started");
+    let metrics = server.metrics();
+    let report = options
+        .stats_interval
+        .map(|interval| tokio::spawn(report_totals(metrics.clone(), interval)));
+    let result = serve_until(server, tokio::signal::ctrl_c(), options.shutdown_timeout).await;
+    if let Some(report) = report {
+        report.abort();
+    }
+    log_totals(&metrics);
+    tracing::info!("relay stopped");
+    result
+}
+
+async fn report_totals(metrics: Arc<RelayMetrics>, interval: Duration) {
+    let mut ticks = tokio::time::interval(interval);
+    ticks.tick().await;
+    loop {
+        ticks.tick().await;
+        log_totals(&metrics);
+    }
+}
+
+fn log_totals(metrics: &RelayMetrics) {
+    let totals = metrics.snapshot();
+    tracing::info!(
+        connections_accepted = totals.connections_accepted,
+        connections_refused = totals.connections_refused,
+        connections_closed = totals.connections_closed,
+        authentications_rejected = totals.authentications_rejected,
+        sessions_expired = totals.sessions_expired,
+        slow_clients_disconnected = totals.slow_clients_disconnected,
+        publications_rejected_busy = totals.publications_rejected_busy,
+        publications_rate_limited = totals.publications_rate_limited,
+        unreliable_deliveries_dropped = totals.unreliable_deliveries_dropped,
+        "relay totals"
+    );
 }
 
 fn read_identity(path: &Path) -> Result<Vec<u8>, ServerError> {

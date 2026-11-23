@@ -3,6 +3,7 @@ use super::{
     HandleRequestError, PublishRateLimit, SessionRefresher, publication, publication_permissions,
     subscription, topics,
 };
+use crate::metrics::{RelayMetrics, count};
 use broker::commands::{RequestCreateTopic, RequestRemoveTopic, RequestSendToClient};
 use broker::{
     BrokerHandle, ClientId, DispatchReport, PublicationPermissionManager, PublicationRequester,
@@ -13,6 +14,7 @@ use communication::{
     PublicationPermissionRejection, PublishRejection, RequestHandler, RequestProcessingError,
     SubscriptionRejection, TopicRejection,
 };
+use std::sync::Arc;
 
 pub struct BrokerRequestHandler<Publisher, Subscriptions, Permissions = Subscriptions> {
     publisher: Publisher,
@@ -22,6 +24,7 @@ pub struct BrokerRequestHandler<Publisher, Subscriptions, Permissions = Subscrip
     control: Option<BrokerHandle>,
     session: Option<SessionRefresher>,
     publish_budget: Option<PublishBudget>,
+    metrics: Option<Arc<RelayMetrics>>,
 }
 
 impl<Publisher, Subscriptions, Permissions>
@@ -41,7 +44,14 @@ impl<Publisher, Subscriptions, Permissions>
             control: None,
             session: None,
             publish_budget: None,
+            metrics: None,
         }
+    }
+
+    /// Counts rejected publications in `metrics`.
+    pub fn with_metrics(mut self, metrics: Arc<RelayMetrics>) -> Self {
+        self.metrics = Some(metrics);
+        self
     }
 
     /// Rejects publications beyond `limit` instead of forwarding them.
@@ -87,6 +97,9 @@ impl<
             .as_ref()
             .is_some_and(|budget| !budget.try_spend())
         {
+            if let Some(metrics) = &self.metrics {
+                count(&metrics.publications_rate_limited);
+            }
             return Ok(Err(PublishRejection::RateLimited));
         }
         let result = self
@@ -96,7 +109,11 @@ impl<
                 publication::into_message(self.client_id, request),
             )
             .await;
-        publication::response(result)
+        let response = publication::response(result);
+        if let (Ok(Err(PublishRejection::BrokerBusy)), Some(metrics)) = (&response, &self.metrics) {
+            count(&metrics.publications_rejected_busy);
+        }
+        response
     }
 
     async fn subscribe(

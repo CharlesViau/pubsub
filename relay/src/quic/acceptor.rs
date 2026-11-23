@@ -4,6 +4,7 @@ use super::client_connection::QuicClientConnection;
 use super::config::QuicServerConfig;
 use super::delivery_encoding_cache::DeliveryEncodingCache;
 use super::{ClientError, requests};
+use crate::metrics::{RelayMetrics, count};
 use crate::request_handler::{BrokerRequestHandler, PublishRateLimit, SessionRefresher};
 use authentication::{AuthenticatedIdentity, AuthenticationGateway};
 use broker::commands::{ConnectClient, Disconnect};
@@ -33,6 +34,7 @@ pub(super) struct ClientAcceptor {
     delivery_batch_size: NonZeroUsize,
     request_timeouts: RequestTimeouts,
     authentication: Option<Arc<dyn AuthenticationGateway>>,
+    pub(super) metrics: Arc<RelayMetrics>,
 }
 
 impl ClientAcceptor {
@@ -50,7 +52,13 @@ impl ClientAcceptor {
             delivery_batch_size: config.delivery_batch_size,
             request_timeouts: config.request_timeouts,
             authentication: config.authentication.clone(),
+            metrics: Arc::default(),
         }
+    }
+
+    pub(super) fn with_metrics(mut self, metrics: Arc<RelayMetrics>) -> Self {
+        self.metrics = metrics;
+        self
     }
 
     pub(super) async fn serve_connection(
@@ -68,17 +76,36 @@ impl ClientAcceptor {
         {
             Ok(admission) => admission,
             Err(error) => {
+                count(&self.metrics.authentications_rejected);
+                tracing::debug!(client_id = client_id.0, %error, "connection was not admitted");
                 let result = Err(error);
                 close_after_result(&connection, &result);
                 return result;
             }
         };
-        let connection = Arc::new(QuicClientConnection::new(connection));
+        let role = match &admission {
+            ConnectionAdmission::VerifiedService => "service",
+            ConnectionAdmission::AuthenticatedPlayer(_) => "player",
+        };
+        count(&self.metrics.connections_accepted);
+        tracing::debug!(client_id = client_id.0, role, "client connected");
+        let connection =
+            Arc::new(QuicClientConnection::new(connection).with_metrics(self.metrics.clone()));
         let client_result = close_when_done(
             connection.connection(),
             self.serve(&connection, client_id, admission),
         )
         .await;
+        count(&self.metrics.connections_closed);
+        match &client_result {
+            Ok(()) => tracing::debug!(client_id = client_id.0, role, "client disconnected"),
+            Err(error) => {
+                if matches!(error, ClientError::AuthenticationExpired) {
+                    count(&self.metrics.sessions_expired);
+                }
+                tracing::debug!(client_id = client_id.0, role, %error, "client disconnected");
+            }
+        }
         if !matches!(&client_result, Err(ClientError::ClientAlreadyConnected)) {
             self.broker_handle.request(Disconnect { client_id }).await?;
         }
@@ -232,7 +259,8 @@ impl ClientAcceptor {
             self.broker_handle.clone(),
             client_id,
         )
-        .with_control(self.broker_handle.clone());
+        .with_control(self.broker_handle.clone())
+        .with_metrics(self.metrics.clone());
         let mut expiry = None;
         if let Some(session) = session {
             if let Some(limit) = self.player_publish_rate {
