@@ -1,5 +1,6 @@
 mod connection;
 mod delivery_batch;
+mod delivery_queue;
 mod mailbox;
 mod queue_delivery_error;
 pub(crate) use crate::domain::client::mailbox::Mailbox;
@@ -12,6 +13,7 @@ pub use connection::{ClientConnection, ClientDisconnectReason, ClientTraffic};
 pub use delivery_batch::{
     DeliveryBatch, DeliveryBatchError, DeliveryReceipt, InvalidDeliveryReceipt,
 };
+pub use delivery_queue::DeliveryQueue;
 pub use queue_delivery_error::QueueDeliveryError;
 use std::collections::HashSet;
 use std::num::NonZeroUsize;
@@ -29,7 +31,7 @@ pub struct Client {
     id: ClientId,
     role: ClientRole,
     identity: Option<AuthenticatedIdentity>,
-    mailbox: Option<Mailbox>,
+    deliveries: Option<DeliveryQueue>,
     connection: Option<Arc<dyn ClientConnection>>,
     subscribed_topic_ids: HashSet<TopicId>,
     publication_topic_ids: HashSet<TopicId>,
@@ -52,7 +54,11 @@ impl Client {
     ) -> Self {
         let mut client = Self::disconnected(id);
         client.role = role;
-        client.mailbox = Some(Mailbox::new(max_pending_messages));
+        client.deliveries = Some(DeliveryQueue::new(
+            id,
+            Mailbox::new(max_pending_messages),
+            Arc::clone(&connection),
+        ));
         client.connection = Some(connection);
         client
     }
@@ -73,7 +79,7 @@ impl Client {
             id,
             role: ClientRole::Player,
             identity: None,
-            mailbox: None,
+            deliveries: None,
             connection: None,
             subscribed_topic_ids: HashSet::new(),
             publication_topic_ids: HashSet::new(),
@@ -123,7 +129,9 @@ impl Client {
 
     pub(crate) fn disconnect(&mut self, reason: ClientDisconnectReason) {
         self.close_connection(reason);
-        self.mailbox = None;
+        if let Some(deliveries) = self.deliveries.take() {
+            deliveries.close();
+        }
         self.identity = None;
         self.publication_topic_ids.clear();
     }
@@ -184,10 +192,10 @@ impl Client {
         if !self.is_connected() {
             return Err(QueueDeliveryError::ClientNotConnected(message));
         }
-        let Some(mailbox) = self.mailbox.as_mut() else {
+        let Some(deliveries) = &self.deliveries else {
             return Err(QueueDeliveryError::ClientNotConnected(message));
         };
-        let notification_required = mailbox
+        let notification_required = deliveries
             .enqueue(message)
             .map_err(QueueDeliveryError::MailboxFull)?;
         if notification_required && let Some(connection) = &self.connection {
@@ -200,7 +208,7 @@ impl Client {
         if !self.is_connected() {
             return None;
         }
-        self.mailbox.as_mut()?.dequeue()
+        self.deliveries.as_ref()?.dequeue()
     }
 
     pub(crate) fn next_delivery_batch(
@@ -208,18 +216,16 @@ impl Client {
         completed: Option<DeliveryReceipt>,
         max_messages: NonZeroUsize,
     ) -> Result<Option<DeliveryBatch>, DeliveryBatchError> {
-        if !self.is_connected() {
-            return Err(DeliveryBatchError::ClientNotConnected(self.id));
-        }
-        let mailbox = self
-            .mailbox
-            .as_mut()
-            .ok_or(DeliveryBatchError::ClientNotConnected(self.id))?;
-        let mut batch = mailbox.next_delivery_batch(completed, max_messages)?;
-        if let Some(batch) = &mut batch {
-            batch.receipt.connection = self.connection.clone();
-        }
-        Ok(batch)
+        self.deliveries
+            .as_ref()
+            .ok_or(DeliveryBatchError::ClientNotConnected(self.id))?
+            .next_batch(completed, max_messages)
+    }
+
+    /// The handle through which this client's connection collects its
+    /// messages without going through the broker.
+    pub fn deliveries(&self) -> Option<DeliveryQueue> {
+        self.deliveries.clone()
     }
 
     pub fn add_subscription(&mut self, topic_id: TopicId) -> bool {

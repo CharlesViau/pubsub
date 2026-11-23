@@ -8,7 +8,7 @@ use crate::metrics::RelayMetrics;
 use crate::request_handler::{BrokerRequestHandler, PublishRateLimit, SessionRefresher};
 use authentication::{AuthenticatedIdentity, AuthenticationGateway};
 use broker::commands::{ConnectClient, Disconnect};
-use broker::{BrokerHandle, Client, ClientId, ClientRole};
+use broker::{BrokerHandle, Client, ClientId, ClientRole, DeliveryBatchError, DeliveryQueue};
 use communication::quic::{self, CloseReason, IncomingRequests};
 use communication::{MessageLimits, RequestProcessor};
 use std::future::Future;
@@ -127,10 +127,10 @@ impl ClientAcceptor {
         client_id: ClientId,
         admission: ConnectionAdmission,
     ) -> Result<(), ClientError> {
-        let (requests, session) = self
+        let admitted = self
             .complete_admission(connection, client_id, admission)
             .await?;
-        self.serve_until_expiration(connection, client_id, requests, session)
+        self.serve_until_expiration(connection, client_id, admitted)
             .await
     }
 
@@ -139,27 +139,37 @@ impl ClientAcceptor {
         connection: &Arc<QuicClientConnection>,
         client_id: ClientId,
         admission: ConnectionAdmission,
-    ) -> Result<(Option<IncomingRequests>, Option<PlayerSession>), ClientError> {
+    ) -> Result<AdmittedClient, ClientError> {
         match admission {
             ConnectionAdmission::VerifiedService => {
-                self.register_client(Client::new_with_connection(
-                    client_id,
-                    ClientRole::Service,
-                    self.service_mailbox_capacity,
-                    connection.clone(),
-                ))
-                .await?;
-                Ok((None, None))
+                let deliveries = self
+                    .register_client(Client::new_with_connection(
+                        client_id,
+                        ClientRole::Service,
+                        self.service_mailbox_capacity,
+                        connection.clone(),
+                    ))
+                    .await?;
+                Ok(AdmittedClient {
+                    requests: None,
+                    session: None,
+                    deliveries,
+                })
             }
             ConnectionAdmission::AuthenticatedPlayer(mut player) => {
                 let expires = player.expiration_deadline()?;
-                self.complete_player_admission(connection, client_id, &mut player, expires)
+                let deliveries = self
+                    .complete_player_admission(connection, client_id, &mut player, expires)
                     .await?;
                 let session = PlayerSession {
                     identity: player.identity,
                     expires,
                 };
-                Ok((Some(player.requests), Some(session)))
+                Ok(AdmittedClient {
+                    requests: Some(player.requests),
+                    session: Some(session),
+                    deliveries,
+                })
             }
         }
     }
@@ -170,17 +180,19 @@ impl ClientAcceptor {
         client_id: ClientId,
         player: &mut PlayerAdmission,
         expires: Instant,
-    ) -> Result<(), ClientError> {
+    ) -> Result<DeliveryQueue, ClientError> {
         let deadline = expires.min(player.deadline);
         let register = async {
-            self.register_client(Client::new_authenticated_with_connection(
-                client_id,
-                player.identity.clone(),
-                self.client_mailbox_capacity,
-                connection.clone(),
-            ))
-            .await?;
-            player.confirm(client_id).await
+            let deliveries = self
+                .register_client(Client::new_authenticated_with_connection(
+                    client_id,
+                    player.identity.clone(),
+                    self.client_mailbox_capacity,
+                    connection.clone(),
+                ))
+                .await?;
+            player.confirm(client_id).await?;
+            Ok(deliveries)
         };
         tokio::pin!(register);
         tokio::select! {
@@ -203,16 +215,15 @@ impl ClientAcceptor {
     fn deliver(
         &self,
         connection: &Arc<QuicClientConnection>,
-        client_id: ClientId,
+        deliveries: DeliveryQueue,
         on_own_task: bool,
     ) -> impl Future<Output = Result<(), ClientError>> + use<> {
         let connection = connection.clone();
-        let broker_handle = self.broker_handle.clone();
         let delivery_cache = self.delivery_cache.clone();
         let (batch_size, lanes) = (self.delivery_batch_size, self.reliable_lanes);
         let delivering = async move {
             connection
-                .deliver_messages(&broker_handle, client_id, delivery_cache, batch_size, lanes)
+                .deliver_messages(deliveries, delivery_cache, batch_size, lanes)
                 .await
         };
         async move {
@@ -228,9 +239,15 @@ impl ClientAcceptor {
         }
     }
 
-    async fn register_client(&self, client: Client) -> Result<(), ClientError> {
+    /// Registers the client with the broker and returns the queue from which
+    /// its connection collects messages. The queue is taken first: once the
+    /// broker owns the client, only the broker's task can reach it.
+    async fn register_client(&self, client: Client) -> Result<DeliveryQueue, ClientError> {
+        let deliveries = client.deliveries().ok_or(ClientError::DeliveryBatch(
+            DeliveryBatchError::ClientNotConnected(client.id()),
+        ))?;
         if self.broker_handle.request(ConnectClient { client }).await? {
-            Ok(())
+            Ok(deliveries)
         } else {
             Err(ClientError::ClientAlreadyConnected)
         }
@@ -240,9 +257,13 @@ impl ClientAcceptor {
         &self,
         connection: &Arc<QuicClientConnection>,
         client_id: ClientId,
-        requests: Option<IncomingRequests>,
-        session: Option<PlayerSession>,
+        admitted: AdmittedClient,
     ) -> Result<(), ClientError> {
+        let AdmittedClient {
+            requests,
+            session,
+            deliveries,
+        } = admitted;
         // A service carries every player's traffic in both directions. Its
         // deliveries get a task of their own so that sending to the game
         // server and receiving from it can use two cores. A player's light
@@ -262,7 +283,7 @@ impl ClientAcceptor {
                 .await
                 .map_err(ClientError::from)
         };
-        let sending = self.deliver(connection, client_id, deliveries_on_own_task);
+        let sending = self.deliver(connection, deliveries, deliveries_on_own_task);
         let serving = async {
             let (received, sent, published) = tokio::join!(
                 close_when_done(connection.connection(), receiving),
@@ -336,6 +357,17 @@ struct PlayerSession {
     expires: Instant,
 }
 
+/// What a client that passed admission is served with.
+struct AdmittedClient {
+    /// A player's request stream, already open because admission read the
+    /// player's token from it. A service's is accepted while serving.
+    requests: Option<IncomingRequests>,
+    /// Players only: a service is trusted for as long as it stays connected.
+    session: Option<PlayerSession>,
+    /// Where the connection collects the messages routed to this client.
+    deliveries: DeliveryQueue,
+}
+
 /// Completes when the session's latest deadline passes. A refresh moves the
 /// deadline; if the refresher is gone the last deadline stands.
 async fn wait_for_expiration(expiry: Option<watch::Receiver<Instant>>) {
@@ -364,7 +396,7 @@ async fn close_when_done(
     result
 }
 
-fn close_after_result(connection: &quic::QuicConnection, result: &Result<(), ClientError>) {
+fn close_after_result<T>(connection: &quic::QuicConnection, result: &Result<T, ClientError>) {
     let reason = result
         .as_ref()
         .err()

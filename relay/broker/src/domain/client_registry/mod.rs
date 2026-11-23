@@ -3,7 +3,7 @@ mod error;
 
 use crate::domain::client::{
     Client, ClientConnection, ClientDisconnectReason, ClientId, ClientRole, DeliveryBatch,
-    DeliveryBatchError, DeliveryReceipt,
+    DeliveryBatchError, DeliveryQueue, DeliveryReceipt,
 };
 pub use crate::domain::client_registry::error::{ClientNotConnected, QueueMessageError};
 use crate::domain::message::Message;
@@ -48,6 +48,10 @@ impl ClientRegistry {
         if let Some(existing) = self.clients.get(&client.id()) {
             client.detach_connection_if_shared_with(existing);
         }
+    }
+
+    pub(crate) fn delivery_queue(&self, client_id: ClientId) -> Option<DeliveryQueue> {
+        self.clients.get(&client_id).and_then(Client::deliveries)
     }
 
     pub(crate) fn connections(&self) -> Vec<Arc<dyn ClientConnection>> {

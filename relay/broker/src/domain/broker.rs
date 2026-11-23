@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::domain::client::{
     Client, ClientConnection, ClientDisconnectReason, ClientId, ClientRole, DeliveryBatch,
-    DeliveryBatchError, DeliveryReceipt,
+    DeliveryBatchError, DeliveryQueue, DeliveryReceipt,
 };
 use crate::domain::client_registry::{
     ClientNotConnected, ClientRegistry, DispatchReport, QueueMessageError,
@@ -98,6 +98,12 @@ impl Broker {
             self.send_presence_snapshot(client_id);
         }
         true
+    }
+
+    /// The queue from which a connected client's connection collects its
+    /// messages directly.
+    pub fn delivery_queue(&self, client_id: ClientId) -> Option<DeliveryQueue> {
+        self.clients.delivery_queue(client_id)
     }
 
     pub fn client_connections(&self) -> Vec<Arc<dyn ClientConnection>> {
@@ -313,6 +319,9 @@ impl Broker {
         self.clients.take_next_message_for_client(client_id)
     }
 
+    /// Collects on behalf of a client for a caller that holds the broker
+    /// itself. A connection does not: it keeps the client's
+    /// [`DeliveryQueue`] and collects from it directly.
     pub fn next_delivery_batch(
         &mut self,
         client_id: ClientId,

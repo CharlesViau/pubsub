@@ -23,18 +23,6 @@ impl BrokerHandle {
         await_reply(reply).await
     }
 
-    /// Like [`Self::request`], on the queue reserved for delivery work.
-    pub async fn request_delivery<C: BrokerCommand>(
-        &self,
-        command: C,
-    ) -> Result<C::Output, BrokerRequestError<SendError<C>>> {
-        let reply = self
-            .send_delivery(command)
-            .await
-            .map_err(BrokerRequestError::NotAdmitted)?;
-        await_reply(reply).await
-    }
-
     pub async fn try_request<C: BrokerCommand>(
         &self,
         command: C,

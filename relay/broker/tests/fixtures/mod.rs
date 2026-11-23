@@ -1,7 +1,7 @@
 pub mod broker_request;
 pub mod client_connection;
 pub mod client_registry;
-pub mod delivery_lifecycle;
+pub mod delivery_queue;
 pub mod game_broker;
 pub mod mailbox;
 pub mod subscription_targets;

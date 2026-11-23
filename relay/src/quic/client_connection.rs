@@ -2,10 +2,8 @@ use super::ClientError;
 use super::delivery_encoding_cache::DeliveryEncodingCache;
 use crate::metrics::RelayMetrics;
 use crate::reliability::delivery_reliability;
-use broker::commands::NextDeliveryBatch;
 use broker::{
-    BrokerHandle, ClientConnection, ClientDisconnectReason, ClientId, ClientTraffic, DeliveryBatch,
-    DeliveryReceipt, Message, Reliability,
+    ClientConnection, ClientDisconnectReason, ClientTraffic, DeliveryQueue, Message, Reliability,
 };
 use bytes::Bytes;
 use communication::quic::{
@@ -44,10 +42,13 @@ impl QuicClientConnection {
         self.ready.notified()
     }
 
+    /// Sends the client its pending messages until the connection ends.
+    ///
+    /// Messages are collected straight from the client's delivery queue. The
+    /// broker only wakes this loop when the queue stops being empty.
     pub(super) async fn deliver_messages(
         &self,
-        broker_handle: &BrokerHandle,
-        client_id: ClientId,
+        deliveries: DeliveryQueue,
         delivery_cache: Arc<DeliveryEncodingCache>,
         max_messages: NonZeroUsize,
         reliable_lanes: NonZeroUsize,
@@ -61,10 +62,7 @@ impl QuicClientConnection {
                 error = self.connection.closed() => return Err(error.into()),
             }
 
-            while let Some(batch) =
-                next_delivery_batch(broker_handle, client_id, completed.take(), max_messages)
-                    .await?
-            {
+            while let Some(batch) = deliveries.next_batch(completed.take(), max_messages)? {
                 let (messages, receipt) = batch.into_parts();
                 let lanes = Lanes {
                     sender: &mut sender,
@@ -110,22 +108,6 @@ impl ClientConnection for QuicClientConnection {
             udp_datagrams_sent: sent.datagrams,
         }
     }
-}
-
-async fn next_delivery_batch(
-    broker_handle: &BrokerHandle,
-    client_id: ClientId,
-    completed: Option<DeliveryReceipt>,
-    max_messages: NonZeroUsize,
-) -> Result<Option<DeliveryBatch>, ClientError> {
-    broker_handle
-        .request_delivery(NextDeliveryBatch {
-            client_id,
-            completed,
-            max_messages,
-        })
-        .await?
-        .map_err(ClientError::from)
 }
 
 /// The streams a client's reliable deliveries are spread over.

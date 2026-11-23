@@ -31,6 +31,32 @@ fn completing_a_receipt_keeps_the_connection_open() {
 }
 
 #[test]
+fn abandoning_a_receipt_closes_the_connection_even_when_its_messages_are_kept() {
+    let connection = a_client_connection();
+    let mut client = a_client_with_pending_delivery(connection.clone());
+    let batch = client
+        .next_delivery_batch(None, NonZeroUsize::MIN)
+        .unwrap()
+        .unwrap();
+    let (messages, receipt) = batch.into_parts();
+
+    drop(receipt);
+
+    assert_eq!(
+        (
+            messages.len(),
+            connection.is_open(),
+            connection.close_reasons()
+        ),
+        (
+            1,
+            false,
+            vec![ClientDisconnectReason::ResynchronizationRequired]
+        ),
+    );
+}
+
+#[test]
 fn an_abandoned_old_receipt_preserves_the_close_reason_and_new_connection() {
     let previous = a_client_connection();
     let replacement = a_client_connection();

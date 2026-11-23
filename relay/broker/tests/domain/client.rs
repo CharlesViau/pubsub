@@ -1,6 +1,7 @@
 mod connection;
 mod delivery;
 mod delivery_lifecycle;
+mod delivery_queue;
 
 use crate::fixtures::client::a_client;
 use crate::fixtures::message_builder::a_message;

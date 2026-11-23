@@ -21,7 +21,8 @@ pub use application::topics::{
 pub use domain::broker::{Broker, BrokerSettings};
 pub use domain::client::{
     Client, ClientConnection, ClientDisconnectReason, ClientId, ClientRole, ClientTraffic,
-    DeliveryBatch, DeliveryBatchError, DeliveryReceipt, InvalidDeliveryReceipt, QueueDeliveryError,
+    DeliveryBatch, DeliveryBatchError, DeliveryQueue, DeliveryReceipt, InvalidDeliveryReceipt,
+    QueueDeliveryError,
 };
 pub use domain::client_registry::{ClientNotConnected, DispatchReport, QueueMessageError};
 pub use domain::message::{Message, Reliability, WireFrame};

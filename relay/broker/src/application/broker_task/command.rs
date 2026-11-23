@@ -1,10 +1,7 @@
 use crate::Broker;
 use crate::application::publication_permissions::PublicationPermissionResult;
 use crate::application::publisher::RequestPublishResult;
-use crate::domain::client::{
-    Client, ClientConnection, ClientId, ClientRole, DeliveryBatch, DeliveryBatchError,
-    DeliveryReceipt,
-};
+use crate::domain::client::{Client, ClientConnection, ClientId, ClientRole};
 use crate::domain::client_registry::{ClientNotConnected, DispatchReport};
 use crate::domain::message::Message;
 use crate::domain::publication_errors::RequestPublishError;
@@ -14,7 +11,6 @@ use crate::domain::topic_management_error::TopicManagementError;
 use crate::domain::topic_registry::error::{PublishError, TopicLookupError};
 use authentication::AuthenticatedIdentity;
 use std::fmt;
-use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 pub trait BrokerCommand: Send + 'static {
@@ -368,20 +364,5 @@ impl BrokerCommand for TakeNextMessageForClient {
 
     fn execute(self, broker: &mut Broker) -> Self::Output {
         broker.take_next_message_for_client(self.client_id)
-    }
-}
-
-#[derive(Debug)]
-pub struct NextDeliveryBatch {
-    pub client_id: ClientId,
-    pub completed: Option<DeliveryReceipt>,
-    pub max_messages: NonZeroUsize,
-}
-
-impl BrokerCommand for NextDeliveryBatch {
-    type Output = Result<Option<DeliveryBatch>, DeliveryBatchError>;
-
-    fn execute(self, broker: &mut Broker) -> Self::Output {
-        broker.next_delivery_batch(self.client_id, self.completed, self.max_messages)
     }
 }

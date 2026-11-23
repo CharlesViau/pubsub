@@ -1,4 +1,4 @@
-mod delivery_batches;
+mod delivery_queue;
 mod publication_permissions;
 mod subscription_permissions;
 mod subscription_targets;
