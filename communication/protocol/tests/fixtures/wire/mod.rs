@@ -1,5 +1,6 @@
 mod authentication;
 mod client_subscriptions;
+mod datagrams;
 mod delivery;
 mod encoded_frame;
 mod extended;
@@ -11,6 +12,7 @@ mod subscriptions;
 
 pub use authentication::*;
 pub use client_subscriptions::*;
+pub use datagrams::*;
 pub use delivery::*;
 pub use encoded_frame::*;
 pub use extended::*;

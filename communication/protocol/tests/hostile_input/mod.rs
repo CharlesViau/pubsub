@@ -43,6 +43,12 @@ fn valid_inputs() -> Vec<Vec<u8>> {
     ];
     inputs.extend(runtime_operation_wire_cases().map(|(_, bytes)| bytes));
     inputs.extend(disconnection_wire_cases().map(|(_, bytes)| bytes));
+    inputs.extend([
+        unreliable_publication_datagram_bytes(),
+        unreliable_delivery_datagram_bytes(),
+        a_direct_message_datagram().1,
+        a_sender_stamped_delivery_datagram().1,
+    ]);
     inputs.extend(presence_wire_cases().map(|(_, bytes)| bytes));
     inputs
 }
@@ -118,7 +124,17 @@ fn every_valid_input_still_decodes_before_it_is_damaged() {
             .decode(&input)
             .is_ok_and(|frame| frame.is_some());
         let decoded_as_presence = PresenceEvent::decode(&input).is_ok();
+        let decoded_as_datagram = a_server_protocol()
+            .build()
+            .decode_unreliable_request(&input)
+            .is_ok()
+            || a_client_protocol()
+                .decode_unreliable_delivery(&input)
+                .is_ok();
 
-        assert!(decoded_as_frame || decoded_as_presence, "{input:?}");
+        assert!(
+            decoded_as_frame || decoded_as_presence || decoded_as_datagram,
+            "{input:?}"
+        );
     }
 }

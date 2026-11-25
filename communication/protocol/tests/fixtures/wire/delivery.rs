@@ -8,18 +8,18 @@ const UNKNOWN_RELIABILITY: u8 = 127;
 
 pub fn reliable_delivery_bytes() -> Vec<u8> {
     vec![
-        0, 16, 10, 0, 9, 196, 230, 136, 137, 1, 0, 0, 5, b'f', b'i', b'r', b's', b't',
+        0, 16, 11, 0, 9, 196, 230, 136, 137, 1, 0, 0, 5, b'f', b'i', b'r', b's', b't',
     ]
 }
 
 pub fn unreliable_delivery_bytes() -> Vec<u8> {
     vec![
-        0, 16, 10, 0, 9, 196, 230, 136, 137, 1, 0, 1, 5, b'f', b'i', b'r', b's', b't',
+        0, 16, 11, 0, 9, 196, 230, 136, 137, 1, 0, 1, 5, b'f', b'i', b'r', b's', b't',
     ]
 }
 
 pub fn empty_delivery_bytes() -> Vec<u8> {
-    vec![0, 11, 10, 0, 9, 196, 230, 136, 137, 1, 0, 0, 0]
+    vec![0, 11, 11, 0, 9, 196, 230, 136, 137, 1, 0, 0, 0]
 }
 
 pub fn an_encoded_delivery() -> EncodedFrameBuilder {

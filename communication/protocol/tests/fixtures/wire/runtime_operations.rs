@@ -18,23 +18,23 @@ pub fn runtime_operation_wire_cases() -> [(Frame<'static>, Vec<u8>); 9] {
     [
         (
             request(Packet::CreateTopic(TopicId(300))),
-            vec![0, 5, 10, 1, 26, 172, 2],
+            vec![0, 5, 11, 1, 26, 172, 2],
         ),
-        (request(Packet::TopicCreated), vec![0, 3, 10, 1, 27]),
+        (request(Packet::TopicCreated), vec![0, 3, 11, 1, 27]),
         (
             request(Packet::CreateTopicRejected(TopicRejection::Reserved)),
-            vec![0, 4, 10, 1, 28, 3],
+            vec![0, 4, 11, 1, 28, 3],
         ),
         (
             request(Packet::RemoveTopic(TopicId(300))),
-            vec![0, 5, 10, 1, 29, 172, 2],
+            vec![0, 5, 11, 1, 29, 172, 2],
         ),
-        (request(Packet::TopicRemoved), vec![0, 3, 10, 1, 30]),
+        (request(Packet::TopicRemoved), vec![0, 3, 11, 1, 30]),
         (
             request(Packet::RemoveTopicRejected(
                 TopicRejection::TopicNotRegistered,
             )),
-            vec![0, 4, 10, 1, 31, 5],
+            vec![0, 4, 11, 1, 31, 5],
         ),
         (
             request(Packet::SendToClient(DirectMessage {
@@ -42,15 +42,15 @@ pub fn runtime_operation_wire_cases() -> [(Frame<'static>, Vec<u8>); 9] {
                 reliability: Reliability::Reliable,
                 payload: A_DIRECT_PAYLOAD,
             })),
-            vec![0, 8, 10, 1, 25, 42, 0, 2, b'h', b'i'],
+            vec![0, 8, 11, 1, 25, 42, 0, 2, b'h', b'i'],
         ),
         (
             request(Packet::PublishRejected(PublishRejection::RateLimited)),
-            vec![0, 4, 10, 1, 2, 5],
+            vec![0, 4, 11, 1, 2, 5],
         ),
         (
             Frame::delivery(Delivery::new(TopicId(1), A_DIRECT_PAYLOAD).sent_by(ClientId(300))),
-            vec![0, 10, 10, 0, 9, 1, 172, 2, 0, 2, b'h', b'i'],
+            vec![0, 10, 11, 0, 9, 1, 172, 2, 0, 2, b'h', b'i'],
         ),
     ]
 }
@@ -64,14 +64,14 @@ pub fn disconnection_wire_cases() -> [(Frame<'static>, Vec<u8>); 3] {
     [
         (
             request(Packet::DisconnectClient(A_PLAYER)),
-            vec![0, 4, 10, 1, 32, 42],
+            vec![0, 4, 11, 1, 32, 42],
         ),
-        (request(Packet::ClientDisconnected), vec![0, 3, 10, 1, 33]),
+        (request(Packet::ClientDisconnected), vec![0, 3, 11, 1, 33]),
         (
             request(Packet::DisconnectClientRejected(
                 DisconnectRejection::ClientNotConnected,
             )),
-            vec![0, 4, 10, 1, 34, 1],
+            vec![0, 4, 11, 1, 34, 1],
         ),
     ]
 }

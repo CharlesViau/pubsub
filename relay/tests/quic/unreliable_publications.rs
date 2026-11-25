@@ -1,6 +1,6 @@
 use crate::fixtures::payload::{a_payload, another_payload};
 use crate::fixtures::quic::*;
-use crate::fixtures::request_handler::decode_frame;
+use crate::fixtures::request_handler::{decode_delivery_datagram, decode_frame};
 use communication::{ReceiveError, SendPublicationError};
 use protocol::{Delivery, Packet, Reliability};
 
@@ -18,7 +18,7 @@ async fn an_unreliable_sdk_service_can_publish_after_the_control_admission_deadl
 
     assert_eq!(
         (
-            decode_frame(&delivered).frame.packet,
+            decode_delivery_datagram(&delivered).frame.packet,
             matches!(expired, communication::quic::ConnectionError::ApplicationClosed(close)
                 if String::from_utf8_lossy(&close.reason).contains("first request")),
         ),
@@ -50,7 +50,7 @@ async fn a_granted_player_can_mix_unreliable_and_reliable_publications() {
 
     assert_eq!(
         (
-            decode_frame(&datagram).frame.packet,
+            decode_delivery_datagram(&datagram).frame.packet,
             decode_frame(&reliable).frame.packet
         ),
         (
@@ -83,7 +83,11 @@ async fn authentication_expiry_stops_a_granted_unreliable_publisher() {
     exchange.shutdown().await;
 
     assert!(matches!(
-        (decode_frame(&delivered).frame.packet, closed, rejected),
+        (
+            decode_delivery_datagram(&delivered).frame.packet,
+            closed,
+            rejected
+        ),
         (
             Packet::Delivery(Delivery { topic_id, reliability: Reliability::Unreliable, payload, .. }),
             ReceiveError::AuthenticationExpired,

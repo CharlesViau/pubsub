@@ -1,6 +1,8 @@
 use crate::fixtures::quic::*;
 use crate::fixtures::request_handler::subscriptions::a_subscribe_request;
-use crate::fixtures::request_handler::{a_publish_request, an_opaque_payload, decode_frame};
+use crate::fixtures::request_handler::{
+    a_publish_request, an_opaque_payload, decode_delivery_datagram, decode_frame,
+};
 use crate::fixtures::topic::a_topic_id;
 use protocol::{DecodedFrame, Delivery, Frame, Packet, Reliability, RequestId, TopicId};
 
@@ -15,7 +17,7 @@ async fn an_unreliable_publication_is_delivered_as_one_complete_datagram() {
     exchange.peer.request(&a_subscribe_request().build()).await;
     exchange.peer.request(&input).await;
     let bytes = exchange.peer.datagram().await;
-    let delivered = decode_frame(&bytes);
+    let delivered = decode_delivery_datagram(&bytes);
     exchange.shutdown().await;
 
     assert_eq!(

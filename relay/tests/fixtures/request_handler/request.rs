@@ -2,8 +2,8 @@ use crate::fixtures::payload::a_payload;
 use crate::fixtures::topic::a_topic_id;
 use broker::TopicId as BrokerTopicId;
 use protocol::{
-    DecodedFrame, Delivery, Frame, FrameCodec, Packet, Publish, PublishRejection, Reliability,
-    RequestId, SubscriptionRejection, TopicId,
+    ClientProtocol, DecodedFrame, Delivery, Frame, FrameCodec, Packet, Publish, PublishRejection,
+    Reliability, RequestId, SubscriptionRejection, TopicId,
 };
 
 pub fn a_request_id() -> RequestId {
@@ -72,6 +72,19 @@ fn encode_frame(frame: Frame<'_>) -> Vec<u8> {
 
 pub fn decode_frame(bytes: &[u8]) -> DecodedFrame<'_> {
     FrameCodec::default().decode(bytes).unwrap().unwrap()
+}
+
+/// Reads a delivery received in a datagram, which has no frame envelope,
+/// and presents it as the frame it would be on a stream, so deliveries from
+/// both channels compare alike.
+pub fn decode_delivery_datagram(bytes: &[u8]) -> DecodedFrame<'_> {
+    let delivery = ClientProtocol::new(FrameCodec::default())
+        .decode_unreliable_delivery(bytes)
+        .unwrap();
+    DecodedFrame {
+        frame: Frame::delivery(delivery),
+        consumed: bytes.len(),
+    }
 }
 
 pub fn a_response_buffer() -> Vec<u8> {

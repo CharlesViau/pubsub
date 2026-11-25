@@ -1,10 +1,11 @@
 mod client_protocol;
 mod codec;
+mod datagram;
 pub mod quantization;
 mod schema;
 mod server_protocol;
 
-pub const APPLICATION_PROTOCOL: &[u8] = b"pubsub/10";
+pub const APPLICATION_PROTOCOL: &[u8] = b"pubsub/11";
 pub const RESYNCHRONIZATION_REQUIRED_CODE: u32 = 2;
 pub const AUTHENTICATION_EXPIRED_CODE: u32 = 3;
 pub const DISCONNECTED_BY_SERVICE_CODE: u32 = 4;

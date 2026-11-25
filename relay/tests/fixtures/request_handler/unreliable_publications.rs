@@ -1,10 +1,11 @@
-use super::{BrokerRequestProcessor, a_publish_request, request_processor};
+use super::{BrokerRequestProcessor, request_processor};
 use crate::fixtures::broker_task::a_broker_task;
 use crate::fixtures::client::{a_client_id, another_client_id};
+use crate::fixtures::payload::a_payload;
 use crate::fixtures::publication_permissions::a_controlled_broker;
 use crate::fixtures::topic::a_topic_id;
 use broker::RunningBroker;
-use protocol::{Reliability, RequestId};
+use protocol::{ClientProtocol, FrameCodec, TopicId};
 
 pub fn an_ungranted_datagram_handler() -> (BrokerRequestProcessor, RunningBroker) {
     let running = a_broker_task()
@@ -14,9 +15,12 @@ pub fn an_ungranted_datagram_handler() -> (BrokerRequestProcessor, RunningBroker
     (handler, running)
 }
 
+/// A publication to the exchange's topic, in the compact form a client
+/// sends in a datagram.
 pub fn an_unreliable_publication_datagram() -> Vec<u8> {
-    a_publish_request()
-        .with_request_id(RequestId::UNSOLICITED)
-        .with_reliability(Reliability::Unreliable)
-        .build()
+    let mut bytes = Vec::new();
+    ClientProtocol::new(FrameCodec::default())
+        .encode_unreliable_publication(TopicId(a_topic_id().0), a_payload(), &mut bytes)
+        .unwrap();
+    bytes
 }

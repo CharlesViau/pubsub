@@ -50,12 +50,15 @@ fn oversized_responses_and_deliveries_preserve_existing_output() {
 }
 
 #[test]
-fn deliveries_use_the_unsolicited_identifier_and_preserve_reliability() {
+fn a_delivery_takes_the_form_of_the_channel_it_travels_on() {
     let protocol = a_server_protocol().build();
 
     for (reliability, expected) in [
         (Reliability::Reliable, reliable_delivery_bytes()),
-        (Reliability::Unreliable, unreliable_delivery_bytes()),
+        (
+            Reliability::Unreliable,
+            unreliable_delivery_datagram_bytes(),
+        ),
     ] {
         let mut encoded = Vec::new();
 

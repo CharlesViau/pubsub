@@ -1,7 +1,9 @@
 use crate::fixtures::message_builder::a_message;
 use crate::fixtures::payload::a_payload;
 use crate::fixtures::request_handler::outbound::*;
-use crate::fixtures::request_handler::{a_response_buffer, an_opaque_payload, decode_frame};
+use crate::fixtures::request_handler::{
+    a_response_buffer, an_opaque_payload, decode_delivery_datagram, decode_frame,
+};
 use crate::fixtures::topic::{a_topic_id, another_topic_id};
 use broker::Reliability as MessageReliability;
 use protocol::{
@@ -37,7 +39,7 @@ fn a_reliable_message_encodes_as_an_unsolicited_delivery() {
 }
 
 #[test]
-fn an_unreliable_message_keeps_its_reliability_on_the_wire() {
+fn an_unreliable_message_is_encoded_as_a_datagram() {
     let message = a_message()
         .with_reliability(MessageReliability::Unreliable)
         .build();
@@ -45,7 +47,7 @@ fn an_unreliable_message_keeps_its_reliability_on_the_wire() {
     let mut output = Vec::new();
 
     encoder.encode_into(&message, &mut output).unwrap();
-    let decoded = decode_frame(&output);
+    let decoded = decode_delivery_datagram(&output);
 
     assert_eq!(
         decoded,

@@ -3,12 +3,14 @@ use crate::{
     RequestHandler, RequestProcessingError, SubscriptionRejection, TopicId,
 };
 use protocol::{
-    DecodedFrame, EncodeError, Frame, FrameCodec, Packet, RequestId, ServerProtocol,
-    ServerProtocolError,
+    ClientProtocol, DecodedFrame, Delivery, EncodeError, Frame, FrameCodec, FrameServerProtocol,
+    Packet, RequestId, ServerProtocol, ServerProtocolError,
 };
 use std::sync::{Arc, Mutex};
 
 pub const SUBSCRIBED_TOPIC: TopicId = TopicId(41);
+/// A first byte that announces no kind of datagram.
+const AN_UNKNOWN_DATAGRAM_KIND: u8 = 0x7f;
 pub const INJECTED_RESPONSE: &[u8] = b"subscription confirmed";
 const PUBLICATION_PAYLOAD: &[u8] = b"unreliable publication";
 
@@ -64,10 +66,6 @@ pub fn an_unreliable_publication() -> RecordedPublication {
     }
 }
 
-pub fn an_unreliable_publication_datagram() -> Vec<u8> {
-    publication_datagram(Reliability::Unreliable)
-}
-
 pub fn publication_rejections() -> [PublishRejection; 5] {
     [
         PublishRejection::TopicNotRegistered,
@@ -78,46 +76,36 @@ pub fn publication_rejections() -> [PublishRejection; 5] {
     ]
 }
 
+/// Datagrams that stand for no request, with the error the protocol gives.
 pub fn invalid_publication_datagrams() -> Vec<(&'static str, Vec<u8>, RequestProcessingError)> {
-    let mut truncated = an_unreliable_publication_datagram();
-    truncated.pop();
-    let mut trailing = an_unreliable_publication_datagram();
-    trailing.push(0);
-    vec![
-        (
-            "truncated frame",
-            truncated,
-            RequestProcessingError::Decode(protocol::DecodeError::InvalidLength.into()),
-        ),
-        (
-            "trailing bytes",
-            trailing,
-            RequestProcessingError::Decode(protocol::DecodeError::InvalidLength.into()),
-        ),
-        (
-            "reliable frame",
-            publication_datagram(Reliability::Reliable),
-            RequestProcessingError::UnexpectedRequest,
-        ),
+    let complete = an_unreliable_publication_datagram();
+    let mut of_an_unknown_kind = complete.clone();
+    of_an_unknown_kind[0] = AN_UNKNOWN_DATAGRAM_KIND;
+    [
+        ("cut inside its fields", complete[..1].to_vec()),
+        ("unknown kind", of_an_unknown_kind),
     ]
+    .into_iter()
+    .map(|(case, bytes)| {
+        let error = a_server_protocol()
+            .decode_unreliable_request(&bytes)
+            .expect_err("the datagram is malformed");
+        (case, bytes, RequestProcessingError::from(error))
+    })
+    .collect()
 }
 
-fn publication_datagram(reliability: Reliability) -> Vec<u8> {
+/// A publication in the compact form a client sends in a datagram.
+pub fn an_unreliable_publication_datagram() -> Vec<u8> {
     let mut bytes = Vec::new();
-    FrameCodec::default()
-        .encode_into(
-            Frame {
-                request_id: RequestId::UNSOLICITED,
-                packet: Packet::Publish(Publication {
-                    topic_id: SUBSCRIBED_TOPIC,
-                    reliability,
-                    payload: PUBLICATION_PAYLOAD,
-                }),
-            },
-            &mut bytes,
-        )
+    ClientProtocol::new(FrameCodec::default())
+        .encode_unreliable_publication(SUBSCRIBED_TOPIC, PUBLICATION_PAYLOAD, &mut bytes)
         .unwrap();
     bytes
+}
+
+fn a_server_protocol() -> FrameServerProtocol {
+    FrameServerProtocol::new(FrameCodec::default())
 }
 
 impl RequestHandler for RecordingHandler {
@@ -195,6 +183,15 @@ impl ServerProtocol for EmptySubscriptionProtocol {
     }
 
     fn encode_response(&self, _frame: Frame<'_>, output: &mut Vec<u8>) -> Result<(), EncodeError> {
+        output.extend_from_slice(INJECTED_RESPONSE);
+        Ok(())
+    }
+
+    fn encode_delivery(
+        &self,
+        _delivery: Delivery<'_>,
+        output: &mut Vec<u8>,
+    ) -> Result<(), EncodeError> {
         output.extend_from_slice(INJECTED_RESPONSE);
         Ok(())
     }

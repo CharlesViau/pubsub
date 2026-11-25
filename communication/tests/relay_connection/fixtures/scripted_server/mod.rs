@@ -37,15 +37,12 @@ pub(crate) fn a_delivery() -> Delivery<'static> {
     Delivery::new(a_topic_id(), a_payload())
 }
 
-pub(crate) fn an_unreliable_publication() -> Frame<'static> {
-    Frame {
-        request_id: RequestId::UNSOLICITED,
-        packet: Packet::Publish(Publish {
-            topic_id: a_topic_id(),
-            reliability: Reliability::Unreliable,
-            payload: a_payload(),
-        }),
-    }
+pub(crate) fn an_unreliable_publication() -> Packet<'static> {
+    Packet::Publish(Publish {
+        topic_id: a_topic_id(),
+        reliability: Reliability::Unreliable,
+        payload: a_payload(),
+    })
 }
 
 pub(crate) fn encoded_frame(frame: Frame<'_>) -> Vec<u8> {

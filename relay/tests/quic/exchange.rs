@@ -3,7 +3,9 @@ use crate::fixtures::quic::*;
 use crate::fixtures::request_handler::subscriptions::{
     a_subscribe_request, an_unsubscribe_request,
 };
-use crate::fixtures::request_handler::{a_publish_request, an_opaque_payload, decode_frame};
+use crate::fixtures::request_handler::{
+    a_publish_request, an_opaque_payload, decode_delivery_datagram, decode_frame,
+};
 use crate::fixtures::topic::{a_topic_id, another_topic_id};
 use protocol::{DecodedFrame, Delivery, Frame, Packet, Reliability, RequestId, TopicId};
 
@@ -170,7 +172,7 @@ async fn queued_mixed_deliveries_preserve_reliable_order_and_datagram_payload() 
 
     assert_eq!(delivered, expected);
     assert!(
-        matches!(decode_frame(&datagram).frame.packet, Packet::Delivery(delivery)
+        matches!(decode_delivery_datagram(&datagram).frame.packet, Packet::Delivery(delivery)
         if delivery.payload == an_opaque_payload() && delivery.reliability == Reliability::Unreliable)
     );
 }

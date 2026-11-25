@@ -7,7 +7,7 @@ use protocol::{APPLICATION_PROTOCOL, FrameCodec, PROTOCOL_VERSION};
 fn targeted_subscriptions_use_protocol_version_nine() {
     assert_eq!(
         (PROTOCOL_VERSION, APPLICATION_PROTOCOL),
-        (10, b"pubsub/10".as_slice())
+        (11, b"pubsub/11".as_slice())
     );
 }
 

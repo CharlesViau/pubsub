@@ -1,7 +1,6 @@
-use crate::fixtures::client_protocol::encoded_frame;
 use crate::fixtures::server_protocol::a_server_protocol;
 use crate::fixtures::*;
-use protocol::{DecodeError, Packet, Reliability, RequestId, ServerProtocolError};
+use protocol::{DecodeError, Packet, Reliability, ServerProtocolError};
 
 #[test]
 fn an_unreliable_publication_borrows_its_datagram_payload() {
@@ -19,79 +18,88 @@ fn an_unreliable_publication_borrows_its_datagram_payload() {
         (publication, publication.payload.as_ptr_range()),
         (
             expected,
-            bytes[bytes.len() - expected.payload.len()..].as_ptr_range()
+            bytes[PUBLICATION_DATAGRAM_FIELD_BYTES..].as_ptr_range()
         )
     );
 }
 
 #[test]
-fn a_publication_datagram_cannot_claim_reliable_delivery() {
-    let bytes = encoded_frame(a_frame().with_request_id(RequestId::UNSOLICITED).build());
+fn a_datagram_may_carry_a_direct_message_which_is_not_a_publication() {
+    let protocol = a_server_protocol().build();
+    let (message, bytes) = a_direct_message_datagram();
 
-    let result = a_server_protocol()
-        .build()
-        .decode_unreliable_publication(&bytes);
+    let as_a_request = protocol.decode_unreliable_request(&bytes);
+    let as_a_publication = protocol.decode_unreliable_publication(&bytes);
 
-    assert_eq!(result, Err(ServerProtocolError::UnexpectedReliability));
+    assert_eq!(
+        (as_a_request, as_a_publication),
+        (
+            Ok(Packet::SendToClient(message)),
+            Err(ServerProtocolError::UnexpectedPacket)
+        )
+    );
 }
 
 #[test]
-fn publication_datagrams_require_the_unsolicited_identifier_and_publish_packet() {
+fn a_client_datagram_of_an_unknown_kind_is_rejected() {
     let protocol = a_server_protocol().build();
-    let cases = [
-        (
-            encoded_frame(
-                a_frame()
-                    .with_request_id(RequestId::UNSOLICITED)
-                    .with_packet(Packet::PublishAccepted)
-                    .build(),
+
+    for kind in UNKNOWN_DATAGRAM_KINDS {
+        let mut bytes = unreliable_publication_datagram_bytes();
+        bytes[0] = kind;
+
+        let result = protocol.decode_unreliable_request(&bytes);
+
+        assert!(
+            matches!(
+                result,
+                Err(ServerProtocolError::Decode(DecodeError::InvalidMessage(_)))
             ),
-            ServerProtocolError::UnexpectedPacket,
-        ),
-        (
-            unreliable_publish_bytes(),
-            ServerProtocolError::UnexpectedRequestId {
-                expected: RequestId::UNSOLICITED,
-                received: a_frame().build().request_id,
-            },
-        ),
-    ];
-
-    for (bytes, expected) in cases {
-        let result = protocol.decode_unreliable_publication(&bytes);
-
-        assert_eq!(result, Err(expected));
+            "kind {kind}"
+        );
     }
 }
 
 #[test]
-fn every_truncated_publication_datagram_is_rejected() {
+fn a_publication_datagram_cut_inside_its_fields_is_rejected() {
     let protocol = a_server_protocol().build();
     let bytes = unreliable_publication_datagram_bytes();
 
-    for length in 0..bytes.len() {
+    for length in 0..PUBLICATION_DATAGRAM_FIELD_BYTES {
         let result = protocol.decode_unreliable_publication(&bytes[..length]);
 
-        assert_eq!(
-            result,
-            Err(ServerProtocolError::IncompleteFrame),
+        assert!(
+            matches!(
+                result,
+                Err(ServerProtocolError::Decode(DecodeError::InvalidMessage(_)))
+            ),
             "{length} bytes"
         );
     }
 }
 
 #[test]
-fn a_publication_datagram_cannot_contain_trailing_bytes_or_another_frame() {
+fn the_payload_is_everything_after_the_fields_even_nothing() {
     let protocol = a_server_protocol().build();
+    let complete = unreliable_publication_datagram_bytes();
+    let fields_only = &complete[..PUBLICATION_DATAGRAM_FIELD_BYTES];
+    let mut longer = complete.clone();
+    longer.extend_from_slice(b" and more");
 
-    for suffix in [vec![0], unreliable_publication_datagram_bytes()] {
-        let mut bytes = unreliable_publication_datagram_bytes();
-        bytes.extend_from_slice(&suffix);
+    let payloads = [fields_only, &complete, &longer].map(|bytes| {
+        protocol
+            .decode_unreliable_publication(bytes)
+            .map(|publication| publication.payload)
+    });
 
-        let result = protocol.decode_unreliable_publication(&bytes);
-
-        assert_eq!(result, Err(ServerProtocolError::TrailingBytes));
-    }
+    assert_eq!(
+        payloads,
+        [
+            Ok(b"".as_slice()),
+            Ok(b"first".as_slice()),
+            Ok(b"first and more".as_slice())
+        ]
+    );
 }
 
 #[test]

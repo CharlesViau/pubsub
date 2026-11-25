@@ -1,7 +1,9 @@
 use crate::fixtures::client::{a_client_id, another_client_id};
 use crate::fixtures::payload::{a_payload, another_payload};
 use crate::fixtures::request_handler::outbound::*;
-use crate::fixtures::request_handler::{a_publish_request, an_opaque_payload, decode_frame};
+use crate::fixtures::request_handler::{
+    a_publish_request, an_opaque_payload, decode_delivery_datagram, decode_frame,
+};
 use crate::fixtures::topic::a_topic_id;
 use protocol::{DecodedFrame, Delivery, Frame, Packet, Reliability, RequestId, TopicId};
 
@@ -18,7 +20,7 @@ async fn an_encoded_publication_reaches_its_subscriber_as_an_encoded_delivery() 
     exchange.publish(&input).await;
     let message = exchange.take_next_message(a_client_id()).await.unwrap();
     encoder.encode_into(&message, &mut output).unwrap();
-    let decoded = decode_frame(&output);
+    let decoded = decode_delivery_datagram(&output);
     exchange.stop().await;
 
     assert_eq!(

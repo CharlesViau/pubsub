@@ -1,6 +1,12 @@
-use super::scripted_server::{a_delivery, encoded_frame};
+use super::scripted_server::a_delivery;
 use super::{a_payload, another_payload};
-use protocol::{Delivery, Frame, Packet, ProtocolError, Reliability, RequestId};
+use protocol::{
+    ClientProtocol, Delivery, FrameCodec, FrameServerProtocol, Packet, ProtocolError, Reliability,
+    ServerProtocol,
+};
+
+/// More continuation bytes than any identifier may have.
+const AN_IDENTIFIER_THAT_NEVER_ENDS: [u8; 12] = [0xff; 12];
 
 pub fn an_unreliable_delivery() -> Delivery<'static> {
     Delivery {
@@ -9,8 +15,9 @@ pub fn an_unreliable_delivery() -> Delivery<'static> {
     }
 }
 
-pub fn an_unreliable_frame() -> Vec<u8> {
-    encoded_frame(Frame::delivery(an_unreliable_delivery()))
+/// The datagram a relay sends for an unreliable delivery.
+pub fn an_unreliable_datagram() -> Vec<u8> {
+    a_datagram_carrying(an_unreliable_delivery())
 }
 
 pub fn mixed_deliveries() -> [(Vec<u8>, Reliability); 2] {
@@ -20,52 +27,44 @@ pub fn mixed_deliveries() -> [(Vec<u8>, Reliability); 2] {
     ]
 }
 
-pub fn a_second_unreliable_frame() -> Vec<u8> {
-    encoded_frame(Frame::delivery(Delivery {
+pub fn a_second_unreliable_datagram() -> Vec<u8> {
+    a_datagram_carrying(Delivery {
         payload: another_payload(),
         ..an_unreliable_delivery()
-    }))
+    })
 }
 
-pub fn invalid_datagrams() -> [(&'static str, Vec<u8>, ProtocolError); 5] {
-    let mut incomplete = an_unreliable_frame();
-    incomplete.pop();
-    let mut multiple_frames = an_unreliable_frame();
-    multiple_frames.extend_from_slice(&a_second_unreliable_frame());
+/// What a datagram sent by a client means to the relay.
+pub fn the_request_in(datagram: &[u8]) -> Packet<'_> {
+    FrameServerProtocol::new(FrameCodec::default())
+        .decode_unreliable_request(datagram)
+        .expect("the client sent a well-formed datagram")
+}
+
+/// Datagrams that stand for no delivery, with the error the client reports.
+pub fn invalid_datagrams() -> Vec<(&'static str, Vec<u8>, ProtocolError)> {
+    let complete = an_unreliable_datagram();
     [
+        ("cut inside its fields", complete[..1].to_vec()),
         (
-            "truncated frame",
-            incomplete,
-            ProtocolError::IncompleteFrame,
-        ),
-        (
-            "multiple frames",
-            multiple_frames,
-            ProtocolError::TrailingBytes,
-        ),
-        (
-            "reliable payload",
-            encoded_frame(Frame::delivery(a_delivery())),
-            ProtocolError::UnexpectedReliability,
-        ),
-        (
-            "reply packet",
-            encoded_frame(Frame {
-                request_id: RequestId::UNSOLICITED,
-                packet: Packet::PublishAccepted,
-            }),
-            ProtocolError::UnexpectedPacket,
-        ),
-        (
-            "solicited delivery",
-            encoded_frame(Frame {
-                request_id: RequestId(1),
-                packet: Packet::Delivery(an_unreliable_delivery()),
-            }),
-            ProtocolError::UnexpectedRequestId {
-                expected: RequestId::UNSOLICITED,
-                received: RequestId(1),
-            },
+            "an identifier that never ends",
+            AN_IDENTIFIER_THAT_NEVER_ENDS.to_vec(),
         ),
     ]
+    .into_iter()
+    .map(|(case, bytes)| {
+        let error = ClientProtocol::new(FrameCodec::default())
+            .decode_unreliable_delivery(&bytes)
+            .expect_err("the datagram is malformed");
+        (case, bytes, error)
+    })
+    .collect()
+}
+
+fn a_datagram_carrying(delivery: Delivery<'_>) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    FrameServerProtocol::new(FrameCodec::default())
+        .encode_delivery(delivery, &mut bytes)
+        .unwrap();
+    bytes
 }

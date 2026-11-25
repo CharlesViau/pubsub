@@ -4,7 +4,7 @@ mod unreliable_publication;
 
 use crate::{
     AuthenticationRejection, AuthenticationRequest, DecodedFrame, Delivery, EncodeError, Frame,
-    FrameCodec, Packet,
+    FrameCodec, Packet, Reliability, datagram,
 };
 
 pub use error::ServerProtocolError;
@@ -28,13 +28,14 @@ pub trait ServerProtocol: Send + Sync {
         }
     }
 
+    /// Encodes a delivery in the form of the channel it travels on: a frame
+    /// for a reliable one, sent on a stream, and the compact datagram form
+    /// for an unreliable one.
     fn encode_delivery(
         &self,
         delivery: Delivery<'_>,
         output: &mut Vec<u8>,
-    ) -> Result<(), EncodeError> {
-        self.encode_response(Frame::delivery(delivery), output)
-    }
+    ) -> Result<(), EncodeError>;
 }
 
 pub struct FrameServerProtocol {
@@ -74,5 +75,18 @@ impl ServerProtocol for FrameServerProtocol {
 
     fn encode_response(&self, frame: Frame<'_>, output: &mut Vec<u8>) -> Result<(), EncodeError> {
         self.codec.encode_into(frame, output)
+    }
+
+    fn encode_delivery(
+        &self,
+        delivery: Delivery<'_>,
+        output: &mut Vec<u8>,
+    ) -> Result<(), EncodeError> {
+        match delivery.reliability {
+            Reliability::Reliable => self.codec.encode_into(Frame::delivery(delivery), output),
+            Reliability::Unreliable => {
+                datagram::encode_delivery(delivery, output, self.codec.max_frame_length())
+            }
+        }
     }
 }

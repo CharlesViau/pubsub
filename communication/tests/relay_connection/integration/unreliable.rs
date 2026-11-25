@@ -21,7 +21,7 @@ async fn an_unreliable_publication_does_not_wait_for_a_server_response() {
 }
 
 #[tokio::test]
-async fn an_unreliable_publication_is_sent_as_one_unsolicited_datagram() {
+async fn an_unreliable_publication_is_sent_as_one_compact_datagram() {
     let server = a_scripted_server().build();
     let (mut client, peer) = server.connect().await;
 
@@ -33,7 +33,7 @@ async fn an_unreliable_publication_is_sent_as_one_unsolicited_datagram() {
     client.close().await.unwrap();
     server.shutdown().await;
 
-    assert_eq!(bytes, encoded_frame(an_unreliable_publication()));
+    assert_eq!(the_request_in(&bytes), an_unreliable_publication());
 }
 
 #[tokio::test]
@@ -94,9 +94,9 @@ async fn an_oversized_datagram_is_rejected_locally_without_closing_the_connectio
     assert_eq!(
         (
             matches!(rejected, Err(communication::SendPublicationError::TooLarge)),
-            received
+            the_request_in(&received)
         ),
-        (true, encoded_frame(an_unreliable_publication()))
+        (true, an_unreliable_publication())
     );
 }
 
@@ -111,7 +111,7 @@ async fn a_datagram_does_not_discard_a_cancelled_partial_reliable_delivery() {
     let cancelled = tokio::time::timeout(RECEIVE_CANCELLATION_TIMEOUT, client.receive())
         .await
         .is_err();
-    peer.send_delivery_datagram(&a_second_unreliable_frame());
+    peer.send_delivery_datagram(&a_second_unreliable_datagram());
     let first = within_timeout(client.receive()).await.unwrap();
     let first = (first.payload.to_vec(), first.reliability);
     peer.send_delivery_fragment(body).await;

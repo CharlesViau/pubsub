@@ -7,9 +7,9 @@ use crate::fixtures::client_protocol::{a_client_protocol, encoded_frame};
 use crate::fixtures::server_protocol::a_server_protocol;
 use crate::fixtures::*;
 use protocol::{
-    AuthenticationRequest, ClientId, DecodeError, DirectMessage, DisconnectRejection, Frame,
-    FrameCodec, Packet, PresenceEvent, ProtocolError, Reliability, ReplyKind, ReplyOutcome,
-    RequestId, ServerProtocol, ServerProtocolError, TopicId, TopicRejection,
+    AuthenticationRequest, ClientId, DecodeError, DirectMessage, DisconnectRejection, FrameCodec,
+    Packet, PresenceEvent, ProtocolError, Reliability, ReplyKind, ReplyOutcome, ServerProtocol,
+    TopicId, TopicRejection,
 };
 
 #[test]
@@ -156,27 +156,14 @@ fn a_disconnection_request_expects_its_own_reply() {
 }
 
 #[test]
-fn a_disconnection_request_travels_on_the_request_stream_and_never_in_a_datagram() {
+fn a_disconnection_request_travels_on_the_request_stream() {
     let protocol = a_server_protocol().build();
     let request = Packet::DisconnectClient(A_PLAYER);
-    let on_the_stream = encoded_frame(a_frame().with_packet(request).build());
-    let in_a_datagram = encoded_frame(Frame {
-        request_id: RequestId::UNSOLICITED,
-        packet: request,
-    });
+    let bytes = encoded_frame(a_frame().with_packet(request).build());
 
-    assert_eq!(
-        (
-            protocol
-                .decode_request(&on_the_stream)
-                .map(|decoded| decoded.map(|decoded| decoded.frame.packet)),
-            protocol.decode_unreliable_request(&in_a_datagram)
-        ),
-        (
-            Ok(Some(request)),
-            Err(ServerProtocolError::UnexpectedPacket)
-        )
-    );
+    let decoded = protocol.decode_request(&bytes).unwrap().unwrap();
+
+    assert_eq!(decoded.frame.packet, request);
 }
 
 #[test]
@@ -188,37 +175,4 @@ fn an_established_session_may_send_authentication_again_to_refresh_itself() {
     let decoded = protocol.decode_request(&bytes).unwrap().unwrap();
 
     assert_eq!(decoded.frame.packet, refresh);
-}
-
-#[test]
-fn a_datagram_may_carry_an_unreliable_direct_message_but_not_a_reliable_one() {
-    let protocol = a_server_protocol().build();
-    let datagram = |reliability| {
-        encoded_frame(Frame {
-            request_id: RequestId::UNSOLICITED,
-            packet: Packet::SendToClient(DirectMessage {
-                client_id: ClientId(42),
-                reliability,
-                payload: A_DIRECT_PAYLOAD,
-            }),
-        })
-    };
-    let (unreliable, reliable) = (
-        datagram(Reliability::Unreliable),
-        datagram(Reliability::Reliable),
-    );
-
-    assert!(matches!(
-        (
-            protocol.decode_unreliable_request(&unreliable),
-            protocol.decode_unreliable_request(&reliable)
-        ),
-        (
-            Ok(Packet::SendToClient(DirectMessage {
-                client_id: ClientId(42),
-                ..
-            })),
-            Err(ServerProtocolError::UnexpectedReliability)
-        )
-    ));
 }

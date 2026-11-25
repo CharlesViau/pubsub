@@ -29,7 +29,7 @@ async fn malformed_datagrams_are_rejected_and_close_the_connection() {
 
 #[tokio::test]
 async fn an_oversized_datagram_obeys_the_client_frame_limit() {
-    let bytes = an_unreliable_frame();
+    let bytes = an_unreliable_datagram();
     let length = bytes.len();
     let maximum = length - 1;
     let server = a_scripted_server()
