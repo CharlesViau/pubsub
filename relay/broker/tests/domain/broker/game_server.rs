@@ -8,6 +8,7 @@ use broker::{
     PublicationPermissionError, Reliability, RequestPublishError, SubscriptionError, TopicId,
     TopicManagementError,
 };
+use bytes::Bytes;
 
 #[test]
 fn a_request_is_stamped_with_its_requester_even_when_it_names_another_sender() {
@@ -29,6 +30,53 @@ fn a_request_is_stamped_with_its_requester_even_when_it_names_another_sender() {
     assert_eq!(
         received(&mut broker, SERVICE),
         [(A_TOPIC, Some(PLAYER), "payload".to_owned())]
+    );
+}
+
+#[test]
+fn a_message_encoded_for_its_requester_is_delivered_with_those_bytes() {
+    let mut broker = a_game_broker();
+    broker.subscribe(SERVICE, A_TOPIC).unwrap();
+
+    broker
+        .request_publish(SERVICE, a_message_encoded_for(A_TOPIC, SERVICE))
+        .unwrap();
+    dispatch(&mut broker, A_TOPIC);
+
+    assert_eq!(
+        frames_received(&mut broker, SERVICE),
+        [Some(Bytes::from_static(AN_ENCODED_FRAME))]
+    );
+}
+
+#[test]
+fn bytes_encoded_for_another_sender_are_never_delivered() {
+    let mut broker = a_game_broker();
+    broker.subscribe(SERVICE, A_TOPIC).unwrap();
+
+    broker
+        .request_publish(SERVICE, a_message_encoded_for(A_TOPIC, ANOTHER_PLAYER))
+        .unwrap();
+    dispatch(&mut broker, A_TOPIC);
+
+    assert_eq!(frames_received(&mut broker, SERVICE), [None]);
+}
+
+#[test]
+fn a_direct_message_keeps_its_bytes_only_when_encoded_for_the_direct_topic() {
+    let mut broker = a_game_broker();
+    connect_player(&mut broker, PLAYER);
+
+    broker
+        .request_send_to_client(SERVICE, PLAYER, a_message_encoded_for(DIRECT, SERVICE))
+        .unwrap();
+    broker
+        .request_send_to_client(SERVICE, PLAYER, a_message_encoded_for(A_TOPIC, SERVICE))
+        .unwrap();
+
+    assert_eq!(
+        frames_received(&mut broker, PLAYER),
+        [Some(Bytes::from_static(AN_ENCODED_FRAME)), None]
     );
 }
 

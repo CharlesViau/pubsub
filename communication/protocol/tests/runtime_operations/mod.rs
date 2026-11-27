@@ -1,6 +1,7 @@
 //! Wire format of the operations added in protocol version 9 (sender-stamped
 //! deliveries, direct messages, runtime topics, presence events and session
-//! refresh) and version 10 (a service disconnecting a player). The expected
+//! refresh), version 10 (a service disconnecting a player) and version 12 (a
+//! publication refused because its delivery would be too large). The expected
 //! bytes are written out by hand, independently of the codec under test.
 
 use crate::fixtures::client_protocol::{a_client_protocol, encoded_frame};

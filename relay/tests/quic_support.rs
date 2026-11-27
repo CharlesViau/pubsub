@@ -5,8 +5,6 @@ pub(in crate::quic) mod fixtures;
 mod client_connections;
 #[path = "quic_support/delivery.rs"]
 mod delivery;
-#[path = "quic_support/encoding.rs"]
-mod encoding;
 #[path = "quic_support/publisher.rs"]
 mod publisher;
 #[path = "quic_support/traffic.rs"]

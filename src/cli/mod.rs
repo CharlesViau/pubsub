@@ -132,6 +132,7 @@ fn log_totals(metrics: &RelayMetrics) {
         clients_disconnected_by_service = totals.clients_disconnected_by_service,
         publications_rejected_busy = totals.publications_rejected_busy,
         publications_rate_limited = totals.publications_rate_limited,
+        publications_too_large = totals.publications_too_large,
         unreliable_deliveries_dropped = totals.unreliable_deliveries_dropped,
         unreliable_mailbox_overflows = totals.unreliable_mailbox_overflows,
         "relay totals"

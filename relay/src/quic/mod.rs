@@ -2,7 +2,6 @@ mod acceptor;
 mod authentication;
 mod client_connection;
 mod config;
-mod delivery_encoding_cache;
 mod error;
 mod listener;
 mod requests;

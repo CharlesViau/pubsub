@@ -194,7 +194,7 @@ impl Broker {
         if self.is_reserved(message.topic_id) {
             return Err(RequestPublishError::Unauthorized { client_id, message });
         }
-        message.sender = Some(client_id);
+        message.stamp_sender(client_id);
         self.publish(message).map_err(Into::into)
     }
 

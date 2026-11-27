@@ -232,6 +232,53 @@ impl Relay {
     }
 }
 
+/// The largest payload a client can put in one reliable publication to
+/// [`A_TOPIC`]: with one more byte the request no longer fits in a frame.
+/// Its delivery also names the sender, so it does not fit.
+pub fn the_largest_payload_a_publication_can_carry() -> Vec<u8> {
+    the_largest_payload_fitting(|payload| {
+        protocol::Packet::Publish(protocol::Publish {
+            topic_id: A_TOPIC,
+            reliability: protocol::Reliability::Reliable,
+            payload,
+        })
+    })
+}
+
+/// The largest payload a service can send to `recipient` in one reliable
+/// direct message. Its delivery names the direct topic and the sender, so
+/// it does not fit.
+pub fn the_largest_payload_a_direct_message_can_carry(recipient: ClientId) -> Vec<u8> {
+    the_largest_payload_fitting(|payload| {
+        protocol::Packet::SendToClient(protocol::DirectMessage {
+            client_id: recipient,
+            reliability: protocol::Reliability::Reliable,
+            payload,
+        })
+    })
+}
+
+/// Sized for the first requests of a connection, whose identifiers take one
+/// byte.
+fn the_largest_payload_fitting(
+    request: impl for<'a> Fn(&'a [u8]) -> protocol::Packet<'a>,
+) -> Vec<u8> {
+    let fits_in_a_frame = |payload: &[u8]| {
+        let frame = protocol::Frame {
+            request_id: protocol::RequestId(1),
+            packet: request(payload),
+        };
+        protocol::FrameCodec::default()
+            .encode_into(frame, &mut Vec::new())
+            .is_ok()
+    };
+    let mut payload = vec![0; MessageLimits::default().max_message_bytes()];
+    while !fits_in_a_frame(&payload) {
+        payload.pop();
+    }
+    payload
+}
+
 pub fn id_of(player: &RelayConnection) -> ClientId {
     player
         .client_id()

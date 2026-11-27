@@ -2,8 +2,9 @@ use super::{ExchangeGuard, RequestChannel, RequestExchangeError};
 use crate::{MessageEncodeError, MessageError, PublishRejection, Reliability, TopicId};
 use protocol::{Packet, ProtocolError, Publish, ReplyKind, ReplyOutcome, RequestId};
 
-/// Publications written together before the first reply is read. Replies are
-/// a few bytes each, so a group this size never fills the reply window.
+/// Publications sent to the relay as one group, without waiting for the
+/// reply to one before writing the next. A group is encoded in full before
+/// any of it is sent, so its size also bounds the memory a batch takes.
 const PIPELINED_PUBLICATIONS: usize = 64;
 
 impl RequestChannel {
@@ -67,30 +68,35 @@ impl RequestChannel {
         outcomes: &mut Vec<Result<(), PublishRejection>>,
     ) -> Result<(), RequestExchangeError> {
         let mut guard = ExchangeGuard::new(&self.connection);
-        self.stream.write(&self.buffer).await?;
-        for offset in 0..requests as u64 {
-            let bytes = self
-                .stream
-                .read()
-                .await?
-                .ok_or(RequestExchangeError::Closed)?;
-            let reply = self
-                .protocol
-                .decode_reply(
-                    bytes,
-                    RequestId(first_request + offset),
-                    ReplyKind::Publication,
-                )
-                .map_err(MessageError::from)?;
-            outcomes.push(match reply {
-                ReplyOutcome::Accepted => Ok(()),
-                ReplyOutcome::PublishRejected(reason) => Err(reason),
-                ReplyOutcome::AuthenticationRejected(reason) => {
-                    return Err(RequestExchangeError::AuthenticationRejected(reason));
+        let protocol = &self.protocol;
+        // The replies are read while the group is still being written: the
+        // relay answers each publication as it reads it, and would stop
+        // reading if nobody collected its replies.
+        self.stream
+            .exchange(&self.buffer, async |replies| {
+                for offset in 0..requests as u64 {
+                    let bytes = replies.read().await?.ok_or(RequestExchangeError::Closed)?;
+                    let reply = protocol
+                        .decode_reply(
+                            bytes,
+                            RequestId(first_request + offset),
+                            ReplyKind::Publication,
+                        )
+                        .map_err(MessageError::from)?;
+                    outcomes.push(match reply {
+                        ReplyOutcome::Accepted => Ok(()),
+                        ReplyOutcome::PublishRejected(reason) => Err(reason),
+                        ReplyOutcome::AuthenticationRejected(reason) => {
+                            return Err(RequestExchangeError::AuthenticationRejected(reason));
+                        }
+                        _ => {
+                            return Err(MessageError::from(ProtocolError::UnexpectedPacket).into());
+                        }
+                    });
                 }
-                _ => return Err(MessageError::from(ProtocolError::UnexpectedPacket).into()),
-            });
-        }
+                Ok(())
+            })
+            .await?;
         guard.complete();
         Ok(())
     }

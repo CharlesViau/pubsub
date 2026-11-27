@@ -103,6 +103,9 @@ pub enum PublishRejection {
     Unauthorized,
     ClientNotConnected,
     RateLimited,
+    /// The publication fits in a frame, but its delivery would not: the
+    /// relay adds the sender in front of the payload.
+    TooLarge,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

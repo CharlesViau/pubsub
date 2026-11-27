@@ -1,7 +1,7 @@
 use super::ClientError;
-use super::delivery_encoding_cache::DeliveryEncodingCache;
 use crate::metrics::RelayMetrics;
 use crate::reliability::delivery_reliability;
+use crate::request_handler::DeliveryEncoder;
 use broker::{
     ClientConnection, ClientDisconnectReason, ClientTraffic, DeliveryQueue, Message, Reliability,
 };
@@ -49,7 +49,7 @@ impl QuicClientConnection {
     pub(super) async fn deliver_messages(
         &self,
         deliveries: DeliveryQueue,
-        delivery_cache: Arc<DeliveryEncodingCache>,
+        encoder: Arc<DeliveryEncoder>,
         max_messages: NonZeroUsize,
         reliable_lanes: NonZeroUsize,
     ) -> Result<(), ClientError> {
@@ -68,7 +68,7 @@ impl QuicClientConnection {
                     sender: &mut sender,
                     count: reliable_lanes,
                 };
-                send_batch(lanes, &delivery_cache, messages, &self.metrics).await?;
+                send_batch(lanes, &encoder, messages, &self.metrics).await?;
                 completed = Some(receipt);
             }
         }
@@ -132,12 +132,12 @@ impl Lanes<'_> {
 
 async fn send_batch(
     lanes: Lanes<'_>,
-    delivery_cache: &DeliveryEncodingCache,
+    encoder: &DeliveryEncoder,
     messages: Vec<Arc<Message>>,
     metrics: &RelayMetrics,
 ) -> Result<(), ClientError> {
     for message in messages {
-        let frame = delivery_cache.encode(&message)?;
+        let frame = encoder.frame_of(&message)?;
         let lane = lanes.lane_of(&message);
         send_delivery(lanes.sender, frame, message.reliability, lane, metrics).await?;
     }

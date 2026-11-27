@@ -6,6 +6,11 @@ use broker::{
 };
 use communication::{DirectMessage, Publication, PublishRejection};
 
+/// The message as the broker will route it. The handler encodes its delivery
+/// before the broker sees it, so the sender and the topic set here are the
+/// ones the broker stamps: the requester and, for a direct message, the
+/// direct topic. Were they to differ, the broker would discard those bytes
+/// and the delivery would be encoded again when it is sent.
 pub(super) fn into_message(sender: ClientId, publication: Publication<'_>) -> Message {
     Message {
         topic_id: TopicId(publication.topic_id.0),

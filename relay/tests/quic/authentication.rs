@@ -1,6 +1,7 @@
 use crate::fixtures::authentication::{
     ACCESS_TOKEN, INVALID_ACCESS_TOKEN, PendingAuthenticationGateway,
-    ShortLivedAuthenticationGateway, TestAuthenticationGateway, an_authentication_request,
+    ShortLivedAuthenticationGateway, TestAuthenticationGateway, UnansweredRefreshGateway,
+    an_authentication_request,
 };
 use crate::fixtures::client::a_client_id;
 use crate::fixtures::quic::{a_quic_exchange, short_request_timeouts};
@@ -156,6 +157,45 @@ async fn server_shutdown_cancels_pending_authentication() {
     exchange.shutdown().await;
 
     gateway.wait_until_cancelled().await;
+}
+
+#[tokio::test]
+async fn a_peer_disconnect_cancels_a_pending_token_refresh() {
+    let gateway = Arc::new(UnansweredRefreshGateway::default());
+    let mut exchange = a_quic_exchange()
+        .with_player_connection()
+        .with_authentication(gateway.clone())
+        .build()
+        .await;
+    exchange
+        .peer
+        .send_fragment(&an_authentication_request(ACCESS_TOKEN))
+        .await;
+    gateway.wait_until_the_refresh_started().await;
+
+    exchange.peer.disconnect();
+
+    gateway.wait_until_the_refresh_was_cancelled().await;
+    exchange.shutdown().await;
+}
+
+#[tokio::test]
+async fn server_shutdown_does_not_wait_for_a_pending_token_refresh() {
+    let gateway = Arc::new(UnansweredRefreshGateway::default());
+    let mut exchange = a_quic_exchange()
+        .with_player_connection()
+        .with_authentication(gateway.clone())
+        .build()
+        .await;
+    exchange
+        .peer
+        .send_fragment(&an_authentication_request(ACCESS_TOKEN))
+        .await;
+    gateway.wait_until_the_refresh_started().await;
+
+    exchange.shutdown().await;
+
+    gateway.wait_until_the_refresh_was_cancelled().await;
 }
 
 #[tokio::test]

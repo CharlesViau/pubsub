@@ -17,8 +17,9 @@ pub struct Message {
     pub sender: Option<ClientId>,
     pub reliability: Reliability,
     pub payload: Vec<u8>,
-    /// The message as its host sends it on the wire, filled in the first time
-    /// it is delivered so that every other recipient reuses the same bytes.
+    /// The message as its host sends it on the wire, filled in once, by the
+    /// host that admits the message or by its first delivery, so that every
+    /// recipient reuses the same bytes.
     ///
     /// SPEED OVER PURITY: a domain message should not know that it is ever
     /// encoded. Keeping the bytes here anyway lets a message fanned out to
@@ -27,6 +28,31 @@ pub struct Message {
     /// by message, put one mutex on the path of every delivery to every
     /// client. The broker itself never reads this field.
     pub wire_frame: WireFrame,
+}
+
+impl Message {
+    /// Records the client the broker holds responsible for the message.
+    pub(crate) fn stamp_sender(&mut self, sender: ClientId) {
+        if self.sender != Some(sender) {
+            self.sender = Some(sender);
+            self.forget_wire_frame();
+        }
+    }
+
+    /// Records the topic the broker delivers the message on.
+    pub(crate) fn stamp_topic(&mut self, topic_id: TopicId) {
+        if self.topic_id != topic_id {
+            self.topic_id = topic_id;
+            self.forget_wire_frame();
+        }
+    }
+
+    /// A host may encode a message before the broker routes it. Once the
+    /// broker changes what those bytes describe they are discarded, so that
+    /// no recipient is sent a sender or a topic the broker did not decide.
+    fn forget_wire_frame(&mut self) {
+        self.wire_frame = WireFrame::default();
+    }
 }
 
 /// A slot that the broker's host fills once with a message's encoded form.

@@ -5,12 +5,14 @@ use ::relay::{QuicServer, QuicServerConfig, TopicConfig};
 use broker::Broker;
 use broker::TopicId as BrokerTopicId;
 use communication::MessageLimits;
-use communication::quic::{ClientConfig as ConnectionConfig, TransportConfig};
+use communication::quic::{ClientConfig as ConnectionConfig, ConnectionLimits, TransportConfig};
 use communication::{RelayConnection, RelayConnectionConfig};
 use std::net::SocketAddr;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
+use std::time::Duration;
 
+const A_SHORT_REQUEST_TIMEOUT: Duration = Duration::from_secs(2);
 const COMMAND_CAPACITY: usize = 16;
 const MAILBOX_CAPACITY: usize = 8;
 const MAX_CONNECTIONS: usize = 4;
@@ -47,6 +49,14 @@ pub struct TestServerBuilder {
 impl TestServerBuilder {
     pub fn with_player_authentication(mut self) -> Self {
         self.config.authentication = Some(Arc::new(PlayerAuthentication));
+        self
+    }
+
+    /// Limits what the relay accepts in one message and how much each of
+    /// its connections buffers.
+    pub fn with_limits(mut self, messages: MessageLimits, connections: ConnectionLimits) -> Self {
+        self.config.message_limits = messages;
+        self.config.connection_limits = connections;
         self
     }
 
@@ -87,6 +97,25 @@ impl TestServer {
 
     pub async fn connect(&self) -> RelayConnection {
         within_timeout(RelayConnection::connect(self.client_config()))
+            .await
+            .unwrap()
+    }
+
+    /// Connects a service that applies the same limits as a relay built
+    /// [`with_limits`](TestServerBuilder::with_limits), and that gives up on
+    /// a request quickly enough for a stalled exchange to fail its test.
+    pub async fn connect_with_limits(
+        &self,
+        messages: MessageLimits,
+        connections: ConnectionLimits,
+    ) -> RelayConnection {
+        let mut config = self.client_config();
+        config.message_limits = messages;
+        config.request_timeout = A_SHORT_REQUEST_TIMEOUT;
+        let config = config
+            .with_connection_limits(connections)
+            .expect("the fixture limits can hold the fixture messages");
+        within_timeout(RelayConnection::connect(config))
             .await
             .unwrap()
     }

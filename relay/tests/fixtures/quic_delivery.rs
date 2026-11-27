@@ -1,9 +1,9 @@
 use crate::quic::ClientError;
-use crate::quic::delivery_encoding_cache::DeliveryEncodingCache;
 use crate::quic::support_tests::fixtures::{
     a_client_id, a_connection_pair, a_connection_pair_without_delivery_credit, a_delivery_broker,
     a_message, another_message, capacity_for_one, capacity_for_two, complete, dispatch, is_ready,
 };
+use crate::request_handler::DeliveryEncoder;
 use broker::{Broker, DeliveryBatchError, DeliveryQueue, Message};
 use communication::MessageLimits;
 use std::future::Future;
@@ -21,7 +21,7 @@ pub async fn observe_an_idle_delivery_loop() -> (bool, bool) {
     let observed = {
         let mut delivery = pin!(adapter.deliver_messages(
             a_delivery_queue(&broker),
-            a_delivery_cache(),
+            a_delivery_encoder(),
             capacity_for_one(),
             NonZeroUsize::MIN,
         ));
@@ -41,7 +41,7 @@ pub async fn deliver_across_reserved_and_idle_phases() -> (bool, Vec<Vec<u8>>) {
     let observed = {
         let mut delivery = pin!(adapter.deliver_messages(
             a_delivery_queue(&broker),
-            a_delivery_cache(),
+            a_delivery_encoder(),
             capacity_for_one(),
             NonZeroUsize::MIN,
         ));
@@ -82,11 +82,8 @@ fn a_batch_is_out_for_delivery(broker: &mut Broker) -> bool {
     )
 }
 
-fn a_delivery_cache() -> Arc<DeliveryEncodingCache> {
-    Arc::new(DeliveryEncodingCache::new(
-        MessageLimits::default(),
-        capacity_for_two(),
-    ))
+fn a_delivery_encoder() -> Arc<DeliveryEncoder> {
+    Arc::new(DeliveryEncoder::new(MessageLimits::default()))
 }
 
 /// Lets the delivery loop run until the client receives its next message.

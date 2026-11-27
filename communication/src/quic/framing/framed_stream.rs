@@ -28,13 +28,32 @@ impl FramedStream {
     }
 
     pub(crate) async fn write(&mut self, frame: &[u8]) -> Result<(), WriteError> {
-        let mut guard = FrameWriteGuard {
-            stream: &mut self.sending,
-            completed: false,
+        write_frames(&mut self.sending, frame).await
+    }
+
+    /// Writes `frames` and, at the same time, lets `answers` read what the
+    /// peer sends back.
+    ///
+    /// A peer that answers each frame as it reads it stops reading once its
+    /// answers are no longer collected. Writing everything first and reading
+    /// afterwards therefore stalls as soon as the frames and their answers
+    /// are both larger than the windows of the stream: each end waits for
+    /// the other to make room.
+    pub(crate) async fn exchange<Answers, Error>(
+        &mut self,
+        frames: &[u8],
+        answers: impl AsyncFnOnce(&mut FrameReader) -> Result<Answers, Error>,
+    ) -> Result<Answers, Error>
+    where
+        Error: From<WriteError>,
+    {
+        let writing = async {
+            write_frames(&mut self.sending, frames)
+                .await
+                .map_err(Error::from)
         };
-        guard.stream.write_all(frame).await?;
-        guard.completed = true;
-        Ok(())
+        let ((), answers) = tokio::try_join!(writing, answers(&mut self.receiving))?;
+        Ok(answers)
     }
 
     pub(crate) fn finish(&mut self) -> Result<(), ClosedStream> {
@@ -44,6 +63,18 @@ impl FramedStream {
     pub(crate) async fn stopped(&self) -> Result<Option<VarInt>, StoppedError> {
         self.sending.stopped().await
     }
+}
+
+/// Writes whole frames, or resets the stream: a frame cut short would be
+/// read as the start of the next one.
+async fn write_frames(stream: &mut SendStream, frames: &[u8]) -> Result<(), WriteError> {
+    let mut guard = FrameWriteGuard {
+        stream,
+        completed: false,
+    };
+    guard.stream.write_all(frames).await?;
+    guard.completed = true;
+    Ok(())
 }
 
 struct FrameWriteGuard<'a> {

@@ -2,11 +2,10 @@ use super::RequestTimeouts;
 use super::authentication::{ConnectionAdmission, PlayerAdmission, authenticate_connection};
 use super::client_connection::QuicClientConnection;
 use super::config::QuicServerConfig;
-use super::delivery_encoding_cache::DeliveryEncodingCache;
 use super::{ClientError, requests};
 use crate::metrics::RelayMetrics;
 use crate::request_handler::{
-    BrokerPorts, BrokerRequestHandler, PublishRateLimit, SessionRefresher,
+    BrokerPorts, BrokerRequestHandler, DeliveryEncoder, PublishRateLimit, SessionRefresher,
 };
 use authentication::{AuthenticatedIdentity, AuthenticationGateway};
 use broker::commands::{ConnectClient, Disconnect};
@@ -26,7 +25,9 @@ mod tests;
 #[derive(Clone)]
 pub(super) struct ClientAcceptor {
     broker_handle: BrokerHandle,
-    delivery_cache: Arc<DeliveryEncodingCache>,
+    /// Shared by every connection: the one that admits a publication
+    /// encodes its delivery, and the ones that receive it send those bytes.
+    delivery_encoder: Arc<DeliveryEncoder>,
     message_limits: MessageLimits,
     client_mailbox_capacity: usize,
     service_mailbox_capacity: usize,
@@ -43,10 +44,7 @@ impl ClientAcceptor {
     pub(super) fn new(broker_handle: BrokerHandle, config: &QuicServerConfig) -> Self {
         Self {
             broker_handle,
-            delivery_cache: Arc::new(DeliveryEncodingCache::new(
-                config.message_limits,
-                config.encoded_delivery_capacity,
-            )),
+            delivery_encoder: Arc::new(DeliveryEncoder::new(config.message_limits)),
             message_limits: config.message_limits,
             client_mailbox_capacity: config.client_mailbox_capacity.get(),
             service_mailbox_capacity: config.service_mailbox_capacity(),
@@ -219,11 +217,11 @@ impl ClientAcceptor {
         on_own_task: bool,
     ) -> impl Future<Output = Result<(), ClientError>> + use<> {
         let connection = connection.clone();
-        let delivery_cache = self.delivery_cache.clone();
+        let encoder = self.delivery_encoder.clone();
         let (batch_size, lanes) = (self.delivery_batch_size, self.reliable_lanes);
         let delivering = async move {
             connection
-                .deliver_messages(deliveries, delivery_cache, batch_size, lanes)
+                .deliver_messages(deliveries, encoder, batch_size, lanes)
                 .await
         };
         async move {
@@ -284,11 +282,16 @@ impl ClientAcceptor {
                 .map_err(ClientError::from)
         };
         let sending = self.deliver(connection, deliveries, deliveries_on_own_task);
+        // Handling a request can wait on something that knows nothing of the
+        // connection, such as the identity provider checking a refreshed
+        // token. Those two branches therefore end with the connection.
+        // Delivery already watches for it.
+        let quic = connection.connection();
         let serving = async {
             let (received, sent, published) = tokio::join!(
-                close_when_done(connection.connection(), receiving),
-                close_when_done(connection.connection(), sending),
-                close_when_done(connection.connection(), publishing),
+                close_when_done(quic, while_open(quic, receiving)),
+                close_when_done(quic, sending),
+                close_when_done(quic, while_open(quic, publishing)),
             );
             received.and(sent).and(published)
         };
@@ -316,6 +319,7 @@ impl ClientAcceptor {
         let mut handler = BrokerRequestHandler::new(
             BrokerPorts::new(self.broker_handle.clone(), self.broker_handle.clone()),
             client_id,
+            self.delivery_encoder.clone(),
         )
         .with_metrics(self.metrics.clone());
         let mut expiry = None;
@@ -380,6 +384,26 @@ async fn wait_for_expiration(expiry: Option<watch::Receiver<Instant>>) {
                 }
             }
         }
+    }
+}
+
+/// Runs `operation` for as long as the connection is open.
+///
+/// Once the connection is closed nothing the operation is waiting for can
+/// reach the client any more, so it is dropped where it stands. Without
+/// this a connection that has gone would keep its place in the broker, and
+/// hold up shutdown, until that wait ended by itself.
+///
+/// The operation is polled first: when it ends because of the closure it
+/// reports its own, more precise, error.
+async fn while_open(
+    connection: &quic::QuicConnection,
+    operation: impl Future<Output = Result<(), ClientError>>,
+) -> Result<(), ClientError> {
+    tokio::select! {
+        biased;
+        result = operation => result,
+        closed = connection.closed() => Err(closed.into()),
     }
 }
 

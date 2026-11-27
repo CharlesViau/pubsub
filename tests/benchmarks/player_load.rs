@@ -10,9 +10,16 @@
 //! process as its clients, so the figures describe this machine doing both
 //! jobs. They are a floor for the relay alone, not its limit.
 //!
+//! A message the test could not hand to the relay counts as lost, and a run
+//! in which that happened, or in which nothing was sent, ends with an error:
+//! its figures do not describe the scenario that was asked for.
+//!
 //! ```text
 //! cargo bench --bench player_load -- --players 500 --duration-secs 10
 //! ```
+
+#[path = "player_load/sends.rs"]
+mod sends;
 
 use ::authentication::{AuthenticatedIdentity, AuthenticationFuture, AuthenticationGateway};
 use ::relay::{QuicServer, QuicServerConfig, RelayLimits, RelayMetricsSnapshot};
@@ -26,6 +33,7 @@ use communication::{
     ClientId, PresenceEvent, RelayConnection, RelayConnectionConfig, RelayReceiver, RelaySender,
     TopicId,
 };
+use sends::{Sends, problems};
 use std::collections::HashSet;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::num::NonZeroUsize;
@@ -268,7 +276,8 @@ async fn admit_players(
 }
 
 /// Publishes stamped datagrams at a steady rate for the measured window.
-/// Returns how many the local transport accepted.
+/// A send that fails does not end the publisher: every tick of the scenario
+/// is attempted and counted, so that what could not be sent shows as lost.
 async fn publish_at(
     mut sender: RelaySender,
     topic: TopicId,
@@ -276,20 +285,17 @@ async fn publish_at(
     hz: u32,
     first: Instant,
     window: Window,
-) -> u64 {
+) -> Sends {
     let mut payload = vec![0; bytes];
     let mut ticks = interval_at(first, Duration::from_secs(1) / hz);
-    let mut sent = 0;
+    let mut sends = Sends::default();
     loop {
         ticks.tick().await;
         if Instant::now() >= window.end {
-            return sent;
+            return sends;
         }
         payload[..TIMESTAMP_BYTES].copy_from_slice(&window.stamp());
-        match sender.publish_unreliable(topic, &payload).await {
-            Ok(()) => sent += 1,
-            Err(_) => return sent,
-        }
+        sends.record(sender.publish_unreliable(topic, &payload).await);
     }
 }
 
@@ -372,9 +378,9 @@ async fn run(scenario: Scenario) -> Result<(), Error> {
     )
     .await;
 
-    let mut inputs_offered = 0;
+    let mut inputs_offered = Sends::default();
     while let Some(sent) = inputs_sent.join_next().await {
-        inputs_offered += sent?;
+        inputs_offered.merge(sent?);
     }
     let mut state = Arrivals::default();
     while let Some(received) = state_received.join_next().await {
@@ -384,6 +390,7 @@ async fn run(scenario: Scenario) -> Result<(), Error> {
     let totals = server.metrics().snapshot();
     server.shutdown().await?;
 
+    let problems = problems(&inputs_offered, &state_sent);
     Measurements {
         setup,
         inputs_offered,
@@ -394,16 +401,23 @@ async fn run(scenario: Scenario) -> Result<(), Error> {
         totals,
     }
     .print(scenario);
-    Ok(())
+    if problems.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "the run did not carry out its scenario: {}",
+        problems.join("; ")
+    )
+    .into())
 }
 
 /// Everything one run observed.
 struct Measurements {
     setup: Duration,
-    inputs_offered: u64,
+    inputs_offered: Sends,
     inputs: Arrivals,
     input_senders: usize,
-    state_sent: u64,
+    state_sent: Sends,
     state: Arrivals,
     totals: RelayMetricsSnapshot,
 }
@@ -411,12 +425,16 @@ struct Measurements {
 impl Measurements {
     fn print(mut self, scenario: Scenario) {
         let (inputs, state) = (&mut self.inputs, &mut self.state);
-        let (setup, inputs_offered, input_senders) =
-            (self.setup, self.inputs_offered, self.input_senders);
-        let (state_sent, totals) = (self.state_sent, self.totals);
+        let (setup, input_senders, totals) = (self.setup, self.input_senders, self.totals);
+        let (inputs_offered, inputs_failed) = (
+            self.inputs_offered.attempted(),
+            self.inputs_offered.failed(),
+        );
+        let (state_sent, state_failed) = (self.state_sent.attempted(), self.state_sent.failed());
         let lost = |arrived: u64, expected: u64| {
             100.0 * expected.saturating_sub(arrived) as f64 / expected.max(1) as f64
         };
+        // Expected from every update the scenario called for, sent or not.
         let state_expected = state_sent * scenario.players as u64;
         let seconds = scenario.duration.as_secs_f64();
         println!(
@@ -434,12 +452,12 @@ impl Measurements {
         let (input_p50, input_p99) = (inputs.percentile_ms(50), inputs.percentile_ms(99));
         let (state_p50, state_p99) = (state.percentile_ms(50), state.percentile_ms(99));
         println!(
-            "inputs (players -> zone): {inputs_offered} sent, {} arrived, {:.2}% lost, p50 {input_p50:.2} ms, p99 {input_p99:.2} ms, from {input_senders} distinct senders",
+            "inputs (players -> zone): {inputs_offered} attempted, {inputs_failed} failed to send, {} arrived, {:.2}% lost, p50 {input_p50:.2} ms, p99 {input_p99:.2} ms, from {input_senders} distinct senders",
             inputs.count,
             lost(inputs.count, inputs_offered),
         );
         println!(
-            "state (zone -> players): {state_sent} updates = {state_expected} deliveries expected, {} arrived, {:.2}% lost, p50 {state_p50:.2} ms, p99 {state_p99:.2} ms",
+            "state (zone -> players): {state_sent} updates attempted, {state_failed} failed to send, {state_expected} deliveries expected, {} arrived, {:.2}% lost, p50 {state_p50:.2} ms, p99 {state_p99:.2} ms",
             state.count,
             lost(state.count, state_expected),
         );
@@ -448,11 +466,12 @@ impl Measurements {
             (inputs.count + state.count) as f64 / seconds
         );
         println!(
-            "relay totals: {} slow clients disconnected, {} mailbox overflows, {} datagrams dropped, {} publications rejected busy, {} connections refused",
+            "relay totals: {} slow clients disconnected, {} mailbox overflows, {} datagrams dropped, {} publications rejected busy, {} too large, {} connections refused",
             totals.slow_clients_disconnected,
             totals.unreliable_mailbox_overflows,
             totals.unreliable_deliveries_dropped,
             totals.publications_rejected_busy,
+            totals.publications_too_large,
             totals.connections_refused
         );
     }

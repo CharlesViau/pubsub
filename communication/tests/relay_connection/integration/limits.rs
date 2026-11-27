@@ -1,3 +1,4 @@
+use crate::fixtures::a_test_server;
 use crate::fixtures::limits::*;
 use crate::fixtures::scripted_server::a_scripted_server;
 use communication::quic::{ConnectionLimitsError, MAX_RELIABLE_LANES};
@@ -71,5 +72,27 @@ async fn connection_limits_that_cannot_hold_the_largest_message_are_refused() {
             configured: largest_message - 1,
             minimum: largest_message,
         })
+    );
+}
+
+#[tokio::test]
+async fn a_batch_larger_than_the_windows_of_both_ends_is_published_in_full() {
+    let server = a_test_server()
+        .with_limits(small_messages(), windows_of_one_message())
+        .build();
+    let mut client = server
+        .connect_with_limits(small_messages(), windows_of_one_message())
+        .await;
+
+    let outcomes = client
+        .publish_batch(&a_batch_larger_than_the_windows())
+        .await;
+    drop(client);
+    server.shutdown().await;
+
+    let accepted = outcomes.map(|outcomes| outcomes.iter().filter(|one| one.is_ok()).count());
+    assert!(
+        matches!(accepted, Ok(A_FULL_GROUP_OF_PUBLICATIONS)),
+        "{accepted:?}"
     );
 }

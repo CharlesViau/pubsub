@@ -11,6 +11,7 @@ use broker::{
     Broker, BrokerSettings, Client, ClientId, ClientRole, Message, PresenceEncoder, PresenceNotice,
     Reliability, TopicId,
 };
+use bytes::Bytes;
 
 pub const SERVICE: ClientId = ClientId(1);
 pub const PLAYER: ClientId = ClientId(2);
@@ -103,6 +104,28 @@ pub fn a_message(topic_id: TopicId, reliability: Reliability) -> Message {
         reliability,
         payload: b"payload".to_vec(),
     }
+}
+
+/// Stands for the bytes a host encoded before handing a message over.
+pub const AN_ENCODED_FRAME: &[u8] = b"encoded by the host";
+
+/// A message its host has already encoded, as sent by `sender` on `topic_id`.
+pub fn a_message_encoded_for(topic_id: TopicId, sender: ClientId) -> Message {
+    let message = Message {
+        sender: Some(sender),
+        ..a_message(topic_id, Reliability::Reliable)
+    };
+    message
+        .wire_frame
+        .get_or_store(Bytes::from_static(AN_ENCODED_FRAME));
+    message
+}
+
+/// The encoded form each message waiting for `client_id` still carries.
+pub fn frames_received(broker: &mut Broker, client_id: ClientId) -> Vec<Option<Bytes>> {
+    std::iter::from_fn(|| broker.take_next_message_for_client(client_id).ok()?)
+        .map(|message| message.wire_frame.get().cloned())
+        .collect()
 }
 
 pub fn dispatch(broker: &mut Broker, topic_id: TopicId) {

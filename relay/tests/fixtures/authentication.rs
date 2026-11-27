@@ -2,6 +2,7 @@ use authentication::{
     AuthenticatedIdentity, AuthenticationError, AuthenticationFuture, AuthenticationGateway,
 };
 use broker_fixtures::authentication::{ISSUER, SUBJECT, an_authenticated_identity};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 use tokio::sync::Notify;
 
@@ -86,6 +87,33 @@ impl AuthenticationGateway for PendingAuthenticationGateway {
             self.started.notify_one();
             std::future::pending().await
         })
+    }
+}
+
+/// Admits a player, then never answers when that player presents a fresh
+/// token: an identity provider that stops responding mid-session.
+#[derive(Default)]
+pub struct UnansweredRefreshGateway {
+    admitted: AtomicBool,
+    refresh: PendingAuthenticationGateway,
+}
+
+impl UnansweredRefreshGateway {
+    pub async fn wait_until_the_refresh_started(&self) {
+        self.refresh.wait_until_started().await;
+    }
+
+    pub async fn wait_until_the_refresh_was_cancelled(&self) {
+        self.refresh.wait_until_cancelled().await;
+    }
+}
+
+impl AuthenticationGateway for UnansweredRefreshGateway {
+    fn authenticate<'a>(&'a self, token: &'a str) -> AuthenticationFuture<'a> {
+        if self.admitted.swap(true, Ordering::Relaxed) {
+            return self.refresh.authenticate(token);
+        }
+        Box::pin(async { Ok(an_authenticated_identity()) })
     }
 }
 

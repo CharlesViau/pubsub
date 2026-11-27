@@ -5,7 +5,7 @@ pub mod quantization;
 mod schema;
 mod server_protocol;
 
-pub const APPLICATION_PROTOCOL: &[u8] = b"pubsub/11";
+pub const APPLICATION_PROTOCOL: &[u8] = b"pubsub/12";
 
 // Why a connection was closed, as its peer reads it. Connections and streams
 // number their codes apart.

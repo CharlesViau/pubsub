@@ -40,6 +40,63 @@ async fn a_delivery_names_the_connection_that_published_it() {
 }
 
 #[tokio::test]
+async fn a_publication_too_large_to_deliver_is_refused_and_its_subscribers_stay_connected() {
+    let relay = a_relay().build();
+    let mut game_server = relay.service().await;
+    let mut player = relay.player("alice").await;
+    game_server.subscribe(A_TOPIC).await.unwrap();
+    game_server
+        .grant_publication(id_of(&player), A_TOPIC)
+        .await
+        .unwrap();
+    let too_large_once_the_sender_is_added = the_largest_payload_a_publication_can_carry();
+
+    let outcome = player
+        .publish(A_TOPIC, &too_large_once_the_sender_is_added)
+        .await;
+    player.publish(A_TOPIC, A_PAYLOAD).await.unwrap();
+    let heard_afterwards = complete(game_server.receive())
+        .await
+        .map(|delivery| delivery.payload.to_vec());
+    let counted = relay.totals().publications_too_large;
+    relay.close([game_server, player]).await;
+
+    assert!(matches!(
+        outcome,
+        Err(RequestError::PublishRejected(PublishRejection::TooLarge))
+    ));
+    assert_eq!(heard_afterwards.ok().as_deref(), Some(A_PAYLOAD));
+    assert_eq!(counted, 1);
+}
+
+#[tokio::test]
+async fn a_direct_message_too_large_to_deliver_is_refused_and_its_player_stays_connected() {
+    let relay = a_relay().build();
+    let mut game_server = relay.service().await;
+    let mut player = relay.player("alice").await;
+    let player_id = id_of(&player);
+    let too_large_once_addressed = the_largest_payload_a_direct_message_can_carry(player_id);
+
+    let outcome = game_server
+        .send_to_client(player_id, &too_large_once_addressed)
+        .await;
+    game_server
+        .send_to_client(player_id, A_PAYLOAD)
+        .await
+        .unwrap();
+    let heard_afterwards = complete(player.receive())
+        .await
+        .map(|delivery| delivery.payload.to_vec());
+    relay.close([game_server, player]).await;
+
+    assert!(matches!(
+        outcome,
+        Err(RequestError::PublishRejected(PublishRejection::TooLarge))
+    ));
+    assert_eq!(heard_afterwards.ok().as_deref(), Some(A_PAYLOAD));
+}
+
+#[tokio::test]
 async fn a_game_server_learns_who_connects_and_who_leaves() {
     let relay = a_relay().build();
     let mut game_server = relay.service().await;

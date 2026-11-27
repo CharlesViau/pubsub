@@ -13,6 +13,7 @@ pub struct RelayMetrics {
     clients_disconnected_by_service: AtomicU64,
     publications_rejected_busy: AtomicU64,
     publications_rate_limited: AtomicU64,
+    publications_too_large: AtomicU64,
     unreliable_deliveries_dropped: AtomicU64,
     unreliable_mailbox_overflows: AtomicU64,
 }
@@ -38,6 +39,9 @@ pub struct RelayMetricsSnapshot {
     pub publications_rejected_busy: u64,
     /// Player publications rejected by the publish rate limit.
     pub publications_rate_limited: u64,
+    /// Publications refused because their delivery, once the relay has
+    /// added the sender, would not fit in a frame.
+    pub publications_too_large: u64,
     /// Unreliable deliveries dropped because they did not fit a datagram or
     /// the peer does not accept datagrams.
     pub unreliable_deliveries_dropped: u64,
@@ -83,6 +87,10 @@ impl RelayMetrics {
         count(&self.publications_rate_limited);
     }
 
+    pub(crate) fn publication_too_large(&self) {
+        count(&self.publications_too_large);
+    }
+
     pub(crate) fn unreliable_delivery_dropped(&self) {
         count(&self.unreliable_deliveries_dropped);
     }
@@ -104,6 +112,7 @@ impl RelayMetrics {
             clients_disconnected_by_service: read(&self.clients_disconnected_by_service),
             publications_rejected_busy: read(&self.publications_rejected_busy),
             publications_rate_limited: read(&self.publications_rate_limited),
+            publications_too_large: read(&self.publications_too_large),
             unreliable_deliveries_dropped: read(&self.unreliable_deliveries_dropped),
             unreliable_mailbox_overflows: read(&self.unreliable_mailbox_overflows),
         }

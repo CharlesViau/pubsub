@@ -1,12 +1,13 @@
 use super::rate_limit::PublishBudget;
 use super::{
-    HandleRequestError, PublishRateLimit, SessionRefresher, disconnections, publication,
-    publication_permissions, subscription, topics,
+    DeliveryEncoder, HandleRequestError, PublishRateLimit, SessionRefresher, disconnections,
+    publication, publication_permissions, subscription, topics,
 };
 use crate::metrics::RelayMetrics;
 use broker::{
-    ClientDisconnector, ClientId, DirectMessenger, DispatchReport, PublicationPermissionManager,
-    PublicationRequester, Reliability, SubscriptionManager, TopicId, TopicManager,
+    ClientDisconnector, ClientId, DirectMessenger, DispatchReport, Message,
+    PublicationPermissionManager, PublicationRequester, Reliability, SubscriptionManager, TopicId,
+    TopicManager,
 };
 use communication::{
     AuthenticationRejection, Credentials, DirectMessage, DisconnectRejection, Publication,
@@ -61,6 +62,7 @@ pub struct BrokerRequestHandler<
 > {
     ports: BrokerPorts<Publisher, Subscriptions, Permissions, Topics, Messenger, Disconnector>,
     client_id: ClientId,
+    deliveries: Arc<DeliveryEncoder>,
     session: Option<SessionRefresher>,
     publish_budget: Option<PublishBudget>,
     metrics: Option<Arc<RelayMetrics>>,
@@ -69,13 +71,17 @@ pub struct BrokerRequestHandler<
 impl<Publisher, Subscriptions, Permissions, Topics, Messenger, Disconnector>
     BrokerRequestHandler<Publisher, Subscriptions, Permissions, Topics, Messenger, Disconnector>
 {
+    /// `deliveries` must be the encoder the recipients' connections send
+    /// with, so that a publication admitted here is one they can deliver.
     pub fn new(
         ports: BrokerPorts<Publisher, Subscriptions, Permissions, Topics, Messenger, Disconnector>,
         client_id: ClientId,
+        deliveries: Arc<DeliveryEncoder>,
     ) -> Self {
         Self {
             ports,
             client_id,
+            deliveries,
             session: None,
             publish_budget: None,
             metrics: None,
@@ -98,6 +104,22 @@ impl<Publisher, Subscriptions, Permissions, Topics, Messenger, Disconnector>
     pub fn with_session(mut self, session: SessionRefresher) -> Self {
         self.session = Some(session);
         self
+    }
+
+    /// Encodes the delivery of `message` now, while its publisher can still
+    /// be told that it is too large.
+    ///
+    /// The relay adds the sender in front of the payload, so a publication
+    /// that fits in a frame can make a delivery that does not. Found only
+    /// when sending, that failure would end the connection of every
+    /// recipient. The bytes encoded here are the ones recipients are sent,
+    /// so nothing is encoded twice.
+    fn can_be_delivered(&self, message: &Message) -> bool {
+        let deliverable = self.deliveries.frame_of(message).is_ok();
+        if !deliverable && let Some(metrics) = &self.metrics {
+            metrics.publication_too_large();
+        }
+        deliverable
     }
 
     /// Records publications that were turned away, and unreliable messages
@@ -153,13 +175,14 @@ impl<
             }
             return Ok(Err(PublishRejection::RateLimited));
         }
+        let message = publication::into_message(self.client_id, request);
+        if !self.can_be_delivered(&message) {
+            return Ok(Err(PublishRejection::TooLarge));
+        }
         let result = self
             .ports
             .publisher
-            .request_publish(
-                self.client_id,
-                publication::into_message(self.client_id, request),
-            )
+            .request_publish(self.client_id, message)
             .await;
         let response = publication::response(result);
         self.count_publication(&response);
@@ -246,14 +269,15 @@ impl<
         &self,
         message: DirectMessage<'_>,
     ) -> Result<Result<(), PublishRejection>, Self::Error> {
+        let recipient = ClientId(message.client_id.0);
+        let message = publication::into_direct_message(self.client_id, message);
+        if !self.can_be_delivered(&message) {
+            return Ok(Err(PublishRejection::TooLarge));
+        }
         let result = self
             .ports
             .messenger
-            .send_to_client(
-                self.client_id,
-                ClientId(message.client_id.0),
-                publication::into_direct_message(self.client_id, message),
-            )
+            .send_to_client(self.client_id, recipient, message)
             .await;
         publication::direct_response(result)
     }

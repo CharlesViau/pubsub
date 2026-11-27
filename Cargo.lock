@@ -1296,6 +1296,7 @@ dependencies = [
  "dotenvy",
  "getrandom 0.4.3",
  "oidc",
+ "protocol",
  "relay",
  "reqwest",
  "serde_json",
