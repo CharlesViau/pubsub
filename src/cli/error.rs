@@ -8,6 +8,8 @@ use std::time::Duration;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ServerError {
+    #[error("could not read the settings in {file}: {0}", file = super::environment::FILE)]
+    SettingsFile(#[source] dotenvy::Error),
     #[error("could not configure authentication: {0}")]
     Authentication(#[from] OidcConfigurationError),
     #[error("could not read {path}: {source}")]

@@ -17,14 +17,30 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 
 pub const LOOPBACK_ADDRESS: &str = "127.0.0.1:0";
+/// What the name of every variable the server reads starts with.
+const VARIABLE_PREFIX: &str = "PUBSUB_";
+/// The file the server reads its variables from, in its working directory.
+const SETTINGS_FILE: &str = ".env";
+pub const CERTIFICATE_FILE: &str = "server.pem";
+pub const PRIVATE_KEY_FILE: &str = "server-key.pem";
 const SERVER_NAME: &str = "localhost";
 const A_TOPIC: u32 = 41;
+const ANOTHER_TOPIC: u32 = 73;
 const WORKER_THREADS: &str = "2";
 const OPERATION_TIMEOUT: Duration = Duration::from_secs(15);
 const LISTENING_PREFIX: &str = "QUIC server listening on ";
 
 pub fn a_topic() -> TopicId {
     TopicId(A_TOPIC)
+}
+
+pub fn another_topic() -> TopicId {
+    TopicId(ANOTHER_TOPIC)
+}
+
+/// Both topics as one variable holds them.
+pub fn both_topics_in_one_value() -> String {
+    format!("{A_TOPIC},{ANOTHER_TOPIC}")
 }
 
 pub fn a_payload() -> &'static [u8] {
@@ -37,14 +53,17 @@ pub fn a_server_process() -> ServerProcessBuilder {
         certificate,
         private_key,
     } = SelfSignedIdentity::generate(SERVER_NAME).unwrap();
-    std::fs::write(directory.path().join("server.pem"), &certificate).unwrap();
-    std::fs::write(directory.path().join("server-key.pem"), &private_key).unwrap();
+    std::fs::write(directory.path().join(CERTIFICATE_FILE), &certificate).unwrap();
+    std::fs::write(directory.path().join(PRIVATE_KEY_FILE), &private_key).unwrap();
     ServerProcessBuilder {
         directory,
         address: LOOPBACK_ADDRESS.parse().unwrap(),
-        certificate: "server.pem".into(),
+        certificate: CERTIFICATE_FILE.into(),
         trusted_certificate: certificate,
         private_key,
+        omitted_options: Vec::new(),
+        added_options: Vec::new(),
+        variables: Vec::new(),
     }
 }
 
@@ -54,6 +73,9 @@ pub struct ServerProcessBuilder {
     certificate: PathBuf,
     trusted_certificate: String,
     private_key: String,
+    omitted_options: Vec<&'static str>,
+    added_options: Vec<(&'static str, String)>,
+    variables: Vec<(&'static str, String)>,
 }
 
 impl ServerProcessBuilder {
@@ -72,29 +94,73 @@ impl ServerProcessBuilder {
         self
     }
 
+    /// Leaves out an option the server is otherwise started with.
+    pub fn without_option(mut self, name: &'static str) -> Self {
+        self.omitted_options.push(name);
+        self
+    }
+
+    /// Adds an option to the command line, after the usual ones.
+    pub fn with_option(mut self, name: &'static str, value: &str) -> Self {
+        self.added_options.push((name, value.to_owned()));
+        self
+    }
+
+    /// Sets a variable in the environment the server starts in.
+    pub fn with_variable(mut self, name: &'static str, value: &str) -> Self {
+        self.variables.push((name, value.to_owned()));
+        self
+    }
+
+    /// Writes the settings file the server reads in its working directory.
+    pub fn with_settings_file(self, contents: &str) -> Self {
+        std::fs::write(self.directory.path().join(SETTINGS_FILE), contents).unwrap();
+        self
+    }
+
     fn spawn(&self) -> Child {
-        binary()
-            .current_dir(self.directory.path())
-            .arg("--cert")
-            .arg(&self.certificate)
-            .args([
-                "--key",
-                "server-key.pem",
-                "--service-ca",
-                "server.pem",
-                "--bind",
-                &self.address.to_string(),
-                "--topic",
-                &A_TOPIC.to_string(),
-                "--workers",
-                WORKER_THREADS,
-            ])
-            .spawn()
-            .unwrap()
+        let mut command = binary();
+        command.current_dir(self.directory.path());
+        for (name, value) in self.options() {
+            command.arg(name).arg(value);
+        }
+        command.envs(self.variables.iter().cloned());
+        command.spawn().unwrap()
+    }
+
+    /// The options of the command line: the usual ones that were not left
+    /// out, then the added ones.
+    fn options(&self) -> Vec<(&'static str, String)> {
+        let usual = [
+            ("--cert", self.certificate.display().to_string()),
+            ("--key", PRIVATE_KEY_FILE.to_owned()),
+            ("--service-ca", CERTIFICATE_FILE.to_owned()),
+            ("--bind", self.address.to_string()),
+            ("--topic", A_TOPIC.to_string()),
+            ("--workers", WORKER_THREADS.to_owned()),
+        ];
+        usual
+            .into_iter()
+            .filter(|(name, _)| !self.omitted_options.contains(name))
+            .chain(self.added_options.iter().cloned())
+            .collect()
     }
 
     pub async fn output(&self) -> Output {
         complete(self.spawn().wait_with_output()).await.unwrap()
+    }
+
+    /// Whether the server gets as far as announcing that it listens.
+    pub async fn starts_listening(&self) -> bool {
+        let mut child = self.spawn();
+        let mut announcements = BufReader::new(child.stdout.take().unwrap()).lines();
+        let announced = matches!(
+            complete(announcements.next_line()).await,
+            Ok(Some(line)) if line.starts_with(LISTENING_PREFIX)
+        );
+        let _ = child.start_kill();
+        let _ = complete(child.wait()).await;
+        announced
     }
 
     pub async fn start(&self) -> ServerProcess {
@@ -171,6 +237,8 @@ pub async fn run_arguments(arguments: impl IntoIterator<Item = &'static str>) ->
         .unwrap()
 }
 
+/// The server binary, started without any setting of the environment that
+/// runs the tests.
 fn binary() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_pubsub"));
     command
@@ -178,6 +246,11 @@ fn binary() -> Command {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with(VARIABLE_PREFIX) {
+            command.env_remove(name);
+        }
+    }
     command
 }
 

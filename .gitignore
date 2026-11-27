@@ -1,6 +1,9 @@
 # Compilation Rust
 target/
 
+# Réglages locaux du serveur ; le modèle versionné est .env.example
+.env
+
 # Configuration locale de RustRover
 .idea/
 *.iml

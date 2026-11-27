@@ -35,7 +35,7 @@ impl ServerOptions {
             certificate: value(&matches, "cert"),
             private_key: value(&matches, "key"),
             service_ca: matches.get_one("service-ca").cloned(),
-            oidc: oidc_config(&matches),
+            oidc: oidc_config(&matches)?,
             worker_threads: matches.get_one("workers").copied(),
             shutdown_timeout: shutdown_timeout(&matches)?,
             log_level: value(&matches, "log-level"),
@@ -45,11 +45,28 @@ impl ServerOptions {
     }
 }
 
-fn oidc_config(matches: &ArgMatches) -> Option<OidcConfig> {
-    let issuer = matches.get_one::<String>("oidc-issuer")?;
+fn oidc_config(matches: &ArgMatches) -> Result<Option<OidcConfig>, clap::Error> {
+    let allow_loopback_http = matches.get_flag("oidc-allow-loopback-http");
+    let Some(issuer) = matches.get_one::<String>("oidc-issuer") else {
+        return loopback_http_without_an_issuer(allow_loopback_http).map(|()| None);
+    };
     let mut config = OidcConfig::new(issuer, value::<String>(matches, "oidc-audience"));
-    config.allow_loopback_http = matches.get_flag("oidc-allow-loopback-http");
-    Some(config)
+    config.allow_loopback_http = allow_loopback_http;
+    Ok(Some(config))
+}
+
+/// Refuses loopback HTTP when there is no issuer to reach over it.
+///
+/// Checked here rather than declared on the option: a variable set to
+/// `false` is still a variable that is set, and must not ask for an issuer.
+fn loopback_http_without_an_issuer(allowed: bool) -> Result<(), clap::Error> {
+    if allowed {
+        return Err(server_command().error(
+            ErrorKind::MissingRequiredArgument,
+            "--oidc-allow-loopback-http needs --oidc-issuer",
+        ));
+    }
+    Ok(())
 }
 
 fn server_config(matches: &ArgMatches) -> Result<QuicServerConfig, clap::Error> {

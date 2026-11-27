@@ -27,6 +27,10 @@ pub const CUSTOM_LIMITS: [(&str, usize); 10] = [
     ("--send-window-bytes", 16384),
     ("--datagram-receive-buffer-bytes", 32768),
 ];
+pub const AN_OPTION: &str = "max-topics";
+pub const THE_VARIABLE_OF_THAT_OPTION: &str = "PUBSUB_MAX_TOPICS";
+/// What the name of every variable the server reads starts with.
+const VARIABLE_PREFIX: &str = "PUBSUB_";
 pub const CUSTOM_WORKERS: usize = 2;
 pub const CUSTOM_SHUTDOWN_SECS: u64 = 7;
 pub const CUSTOM_FIRST_REQUEST_SECS: u64 = 3;
@@ -102,6 +106,21 @@ impl ServerArguments {
     }
 
     pub fn parse(self) -> Result<ServerOptions, clap::Error> {
+        assert_no_setting_comes_from_the_environment();
         ServerOptions::try_parse_from(self.arguments)
     }
+}
+
+/// These tests give every setting as an argument. A variable left in the
+/// environment that runs them would change what is parsed, so it is refused
+/// by name instead of failing tests that have nothing to do with it.
+fn assert_no_setting_comes_from_the_environment() {
+    let inherited: Vec<String> = std::env::vars_os()
+        .filter_map(|(name, _)| name.into_string().ok())
+        .filter(|name| name.starts_with(VARIABLE_PREFIX))
+        .collect();
+    assert!(
+        inherited.is_empty(),
+        "unset {inherited:?} before running these tests"
+    );
 }

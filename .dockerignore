@@ -58,3 +58,4 @@
 **/*.pfx
 **/*.crt
 **/*.cer
+!.env.example

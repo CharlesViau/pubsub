@@ -79,9 +79,10 @@ pub struct QuicServerConfig {
 }
 
 impl Default for QuicServerConfig {
-    /// The capacities the server binary uses when none are given, with no
-    /// authentication and no startup topics. Starting from this and
-    /// overriding what matters keeps callers unaffected by new settings.
+    /// The relay's own capacities, with no authentication and no startup
+    /// topics. Starting from this and overriding what matters keeps callers
+    /// unaffected by new settings. The server binary takes its defaults from
+    /// here, apart from the few it decides for itself.
     fn default() -> Self {
         let capacity = |value| NonZeroUsize::new(value).expect("default capacities are positive");
         Self {

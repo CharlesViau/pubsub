@@ -1,3 +1,5 @@
+#[path = "server_cli/environment.rs"]
+mod environment;
 #[path = "fixtures/server_process.rs"]
 mod fixtures;
 

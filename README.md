@@ -42,6 +42,27 @@ in `Cargo.toml`), which keeps links fast and the `target` folder small. Your own
 crates keep full debug information. If `target` grows to many gigabytes after
 weeks of work, deleting it is safe.
 
+## Settings
+
+Every setting of the server is an option of its command line, and each option
+can also be given as an environment variable named after it: `--max-topics` is
+read from `PUBSUB_MAX_TOPICS`. A `.env` file in the directory the server starts
+from fills in the variables that are not set.
+
+An option wins over a variable, a variable over the `.env` file, and the file
+over the default.
+
+`.env.example` lists every variable with what it does and its default. Copy it
+to `.env` and uncomment the lines to change, or give it to Docker with
+`--env-file`. It is generated from the command line and checked by the tests,
+so it cannot fall out of date. `.env` itself is never committed.
+
+Only the server binary reads the environment. The crates receive their settings
+as values, and each default has one home: the crate that owns the setting, or
+`src/cli/defaults.rs` for the few the server decides for itself. Protocol
+values, such as close codes and the largest number of reliable lanes, are not
+settings: client and relay must agree on them, so they are compiled into both.
+
 ## Several relays
 
 Relays do not talk to each other. Each player connects to one relay; each game

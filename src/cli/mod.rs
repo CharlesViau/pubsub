@@ -1,8 +1,12 @@
 mod authentication_setup;
 mod command;
+mod defaults;
+mod environment;
 mod error;
 mod options;
 
+#[cfg(test)]
+pub(crate) use command::server_command;
 pub(crate) use error::ServerError;
 pub(crate) use options::ServerOptions;
 
@@ -21,16 +25,27 @@ use std::time::Duration;
 use tokio::runtime::{Builder, Runtime};
 
 pub(crate) fn run() -> ExitCode {
+    // First of all: the file is read into the environment of the process,
+    // which is only sound while no other thread exists.
+    let settings_file_read = match environment::load_file() {
+        Ok(read) => read,
+        Err(error) => return failure(ServerError::SettingsFile(error)),
+    };
     let options =
         ServerOptions::try_parse_from(std::env::args_os()).unwrap_or_else(|error| error.exit());
     start_logging(options.log_level);
+    if settings_file_read {
+        tracing::info!(file = environment::FILE, "settings file read");
+    }
     match start(options) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("{error}");
-            ExitCode::FAILURE
-        }
+        Err(error) => failure(error),
     }
+}
+
+fn failure(error: ServerError) -> ExitCode {
+    eprintln!("{error}");
+    ExitCode::FAILURE
 }
 
 /// Writes log events to standard error, leaving standard output to the
