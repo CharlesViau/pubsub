@@ -7,6 +7,7 @@ use crate::domain::client::{
 };
 use crate::domain::client_disconnection_error::ClientDisconnectionError;
 pub use crate::domain::client_registry::error::{ClientNotConnected, QueueMessageError};
+use crate::domain::identity_refresh_error::IdentityRefreshError;
 use crate::domain::message::Message;
 use crate::domain::publication_errors::PublicationPermissionError;
 use crate::domain::subscription_error::SubscriptionError;
@@ -230,6 +231,17 @@ impl ClientRegistry {
         self.clients
             .get(&client_id)
             .and_then(Client::authenticated_identity)
+    }
+
+    pub(crate) fn refresh_identity(
+        &mut self,
+        client_id: ClientId,
+        identity: AuthenticatedIdentity,
+    ) -> Result<(), IdentityRefreshError> {
+        self.clients
+            .get_mut(&client_id)
+            .ok_or(IdentityRefreshError::ClientNotConnected(client_id))?
+            .refresh_identity(identity)
     }
 
     pub(crate) fn add_subscription(&mut self, client_id: ClientId, topic_id: TopicId) {

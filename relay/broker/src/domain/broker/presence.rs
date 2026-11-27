@@ -24,7 +24,7 @@ impl Broker {
         let Some(message) = message else {
             return;
         };
-        let topic_id = message.topic_id;
+        let topic_id = message.topic_id();
         if self.topics.publish(message).is_ok() {
             while let Ok(Some(_)) = self.dispatch_next_topic_message(topic_id) {}
         }

@@ -2,6 +2,7 @@ mod broker_join_error;
 mod command_channel;
 mod direct_messages;
 mod disconnections;
+mod identity_refresh;
 mod publication_permissions;
 mod publisher;
 mod request;

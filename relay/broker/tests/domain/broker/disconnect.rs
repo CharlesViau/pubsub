@@ -75,7 +75,7 @@ fn disconnect_preserves_another_clients_pending_message() -> Result<(), Box<dyn 
         .take_next_message_for_client(another_client_id())?
         .expect("the other client keeps its pending message");
 
-    assert_eq!(received.payload.as_slice(), a_payload());
+    assert_eq!(received.payload(), a_payload());
     Ok(())
 }
 
@@ -93,7 +93,7 @@ fn disconnect_preserves_another_clients_subscriptions() -> Result<(), Box<dyn st
         let received = broker
             .take_next_message_for_client(another_client_id())?
             .expect("the other client keeps each subscription");
-        received_payloads.push(received.payload.clone());
+        received_payloads.push(received.payload().to_vec());
     }
     let next = broker.take_next_message_for_client(another_client_id())?;
 
@@ -210,7 +210,7 @@ fn a_reconnected_client_can_subscribe_again() -> Result<(), Box<dyn std::error::
     let next = broker.take_next_message_for_client(a_client_id())?;
 
     assert!(subscribed);
-    assert_eq!(received.payload.as_slice(), another_payload());
+    assert_eq!(received.payload(), another_payload());
     assert!(next.is_none());
     Ok(())
 }

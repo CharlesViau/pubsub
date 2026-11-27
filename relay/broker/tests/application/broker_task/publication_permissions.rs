@@ -22,7 +22,7 @@ async fn a_service_grant_allows_the_next_player_request_to_dispatch_automaticall
     assert_eq!(granted, Ok(true));
     assert_eq!(reports.len(), 1);
     assert_eq!(reports[0].queued_client_ids, [a_client_id()]);
-    assert_eq!(delivered.payload, a_payload());
+    assert_eq!(delivered.payload(), a_payload());
 }
 
 #[tokio::test]
@@ -40,7 +40,7 @@ async fn a_denied_publication_does_not_dispatch_the_existing_topic_backlog() {
         result,
         Err(RequestPublishError::Unauthorized { .. })
     ));
-    assert_eq!(report.message.payload, another_payload());
+    assert_eq!(report.message.payload(), another_payload());
 }
 
 #[tokio::test]
@@ -109,7 +109,7 @@ async fn dropping_an_authorized_publication_reply_does_not_cancel_its_dispatch()
         .unwrap()
         .unwrap();
 
-    assert_eq!(delivered.payload, a_payload());
+    assert_eq!(delivered.payload(), a_payload());
     assert!(
         stopped
             .take_next_message_for_client(a_client_id())

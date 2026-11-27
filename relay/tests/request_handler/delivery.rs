@@ -23,7 +23,7 @@ async fn backlog_reports_preserve_delivery_order_and_share_the_delivered_message
     let reports = handled.publication.expect("the publication was accepted");
     let payloads: Vec<_> = reports
         .iter()
-        .map(|report| report.message.payload.as_slice())
+        .map(|report| report.message.payload())
         .collect();
 
     assert_eq!(payloads, [another_payload(), a_payload()]);
@@ -45,9 +45,9 @@ async fn a_reliable_publication_preserves_its_fields_and_is_delivered_once() {
 
     assert_eq!(
         (
-            received.topic_id,
-            received.reliability,
-            received.payload.as_slice()
+            received.topic_id(),
+            received.reliability(),
+            received.payload()
         ),
         (a_topic_id(), Reliability::Reliable, a_payload())
     );
@@ -68,7 +68,7 @@ async fn an_unreliable_publication_preserves_its_reliability_and_opaque_payload(
     let received = next_delivery(&mut stopped);
 
     assert_eq!(
-        (received.reliability, received.payload.as_slice()),
+        (received.reliability(), received.payload()),
         (Reliability::Unreliable, an_opaque_payload())
     );
 }
@@ -90,7 +90,7 @@ async fn a_rejected_publication_preserves_the_existing_queue_and_mailbox() {
         stopped.dispatch_next_topic_message(a_topic_id()).unwrap(),
         stopped.dispatch_next_topic_message(a_topic_id()).unwrap(),
     ]
-    .map(|report| report.map(|report| report.message.payload.clone()));
+    .map(|report| report.map(|report| report.message.payload().to_vec()));
 
     assert_eq!(deliveries, [Some(a_payload().to_vec()), None]);
     assert_eq!(remaining, [Some(another_payload().to_vec()), None]);
@@ -132,6 +132,6 @@ async fn cancelling_an_admitted_request_keeps_the_publication_after_input_is_dro
     let received = next_delivery(&mut stopped);
 
     assert!(was_pending);
-    assert_eq!(received.payload, an_opaque_payload());
+    assert_eq!(received.payload(), an_opaque_payload());
     assert_eq!(output, a_response_buffer());
 }

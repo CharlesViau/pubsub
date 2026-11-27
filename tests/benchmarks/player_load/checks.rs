@@ -2,10 +2,35 @@
 //! when it failed to send what its scenario asked for.
 
 mod fixtures;
-mod sends;
+
+#[allow(dead_code)]
+#[path = "../player_load.rs"]
+mod workload;
+
+use workload::{arguments, receives, schedule, sends};
+
+#[path = "checks/receiving.rs"]
+mod receiving_checks;
+#[path = "checks/scheduling.rs"]
+mod scheduling_checks;
 
 use fixtures::*;
 use sends::{Sends, problems};
+
+#[test]
+fn aggregating_publishers_preserves_the_worst_scheduling_delay() {
+    use std::time::Duration;
+
+    let mut first = everything_sent();
+    first.record_scheduling_delay(Duration::from_millis(3));
+    let mut second = everything_sent();
+    second.record_scheduling_delay(Duration::from_millis(10));
+    second.record_scheduling_delay(Duration::from_millis(1));
+
+    first.merge(second);
+
+    assert_eq!(first.max_scheduling_delay(), Duration::from_millis(10));
+}
 
 #[test]
 fn a_send_that_fails_still_counts_as_attempted() {

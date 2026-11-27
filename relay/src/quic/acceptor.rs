@@ -22,6 +22,10 @@ use tokio::time::Instant;
 #[path = "../../tests/quic_support/registration.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "../../tests/quic_support/session_expiration.rs"]
+mod session_expiration_tests;
+
 #[derive(Clone)]
 pub(super) struct ClientAcceptor {
     broker_handle: BrokerHandle,
@@ -329,8 +333,13 @@ impl ClientAcceptor {
             }
             expiry = Some(match &self.authentication {
                 Some(gateway) => {
-                    let (refresher, expiry) =
-                        SessionRefresher::new(gateway.clone(), session.identity, session.expires);
+                    let (refresher, expiry) = SessionRefresher::new(
+                        gateway.clone(),
+                        Arc::new(self.broker_handle.clone()),
+                        client_id,
+                        session.identity,
+                        session.expires,
+                    );
                     handler = handler.with_session(refresher);
                     expiry
                 }
@@ -377,7 +386,11 @@ async fn wait_for_expiration(expiry: Option<watch::Receiver<Instant>>) {
     loop {
         let deadline = *expiry.borrow_and_update();
         tokio::select! {
-            _ = tokio::time::sleep_until(deadline) => return,
+            _ = tokio::time::sleep_until(deadline) => {
+                if *expiry.borrow() <= Instant::now() {
+                    return;
+                }
+            },
             changed = expiry.changed() => {
                 if changed.is_err() {
                     return tokio::time::sleep_until(deadline).await;

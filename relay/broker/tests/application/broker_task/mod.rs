@@ -86,7 +86,7 @@ async fn taking_a_queued_message_returns_its_payload() {
     let received = broker.request(take_message()).await.unwrap().unwrap();
     broker.stop().await;
 
-    assert_eq!(received.payload, a_payload());
+    assert_eq!(received.payload(), a_payload());
 }
 
 #[tokio::test]
@@ -145,7 +145,7 @@ async fn concurrent_publishers_deliver_each_publication_once() {
     let _replies = [complete(first).await, complete(second).await];
     let mut broker = broker.stop().await;
     let mut payloads = [next_delivery(&mut broker), next_delivery(&mut broker)]
-        .map(|message| message.payload.clone());
+        .map(|message| message.payload().to_vec());
     payloads.sort();
     let remaining_publication = broker.dispatch_next_topic_message(a_topic_id()).unwrap();
     let remaining_delivery = broker.take_next_message_for_client(a_client_id()).unwrap();
@@ -165,7 +165,7 @@ async fn an_unknown_topic_returns_the_rejected_message() {
     assert!(matches!(
         publication,
         Err(PublishError::TopicNotRegistered(message))
-            if message.topic_id == a_topic_id() && message.payload == a_payload()
+            if message.topic_id() == a_topic_id() && message.payload() == a_payload()
     ));
 }
 

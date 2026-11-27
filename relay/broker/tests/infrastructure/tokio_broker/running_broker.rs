@@ -20,7 +20,7 @@ async fn shutdown_closes_admission_even_when_a_cloned_handle_is_retained() {
     assert!(matches!(
         rejected,
         Err(TrySendError::Closed(Publish { message }))
-            if message.topic_id == a_topic_id() && message.payload == a_payload()
+            if message.topic_id() == a_topic_id() && message.payload() == a_payload()
     ));
 }
 
@@ -36,7 +36,7 @@ async fn shutdown_drains_a_full_command_queue_in_order_without_duplicates() {
     let mut broker = complete(running.shutdown()).await;
     let first = next_delivery(&mut broker);
     let second = next_delivery(&mut broker);
-    let received = [first.payload.as_slice(), second.payload.as_slice()];
+    let received = [first.payload(), second.payload()];
     let next_dispatch = broker.dispatch_next_topic_message(a_topic_id()).unwrap();
     let next_message = broker.take_next_message_for_client(a_client_id()).unwrap();
 
@@ -54,7 +54,7 @@ async fn shutdown_executes_an_admitted_command_after_its_reply_is_dropped() {
     let mut broker = complete(running.shutdown()).await;
     let received = next_delivery(&mut broker);
 
-    assert_eq!(received.payload, a_payload());
+    assert_eq!(received.payload(), a_payload());
 }
 
 #[tokio::test]
@@ -83,7 +83,7 @@ async fn dropping_the_owner_drains_commands_and_closes_retained_handles() {
     assert!(matches!(
         rejected,
         Err(TrySendError::Closed(Publish { message }))
-            if message.topic_id == a_topic_id() && message.payload == another_payload()
+            if message.topic_id() == a_topic_id() && message.payload() == another_payload()
     ));
 }
 
@@ -156,7 +156,7 @@ async fn cancelling_a_pending_wait_keeps_shutdown_functional() {
     let received = next_delivery(&mut broker);
 
     assert!(was_pending);
-    assert_eq!(received.payload, a_payload());
+    assert_eq!(received.payload(), a_payload());
 }
 
 #[derive(Debug)]

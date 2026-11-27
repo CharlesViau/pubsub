@@ -4,7 +4,7 @@ use crate::quic::support_tests::fixtures::{
     a_message, another_message, capacity_for_one, capacity_for_two, complete, dispatch, is_ready,
 };
 use crate::request_handler::DeliveryEncoder;
-use broker::{Broker, DeliveryBatchError, DeliveryQueue, Message};
+use broker::{Broker, DeliveryBatchError, DeliveryQueue};
 use communication::MessageLimits;
 use std::future::Future;
 use std::num::NonZeroUsize;
@@ -52,13 +52,9 @@ pub async fn deliver_across_reserved_and_idle_phases() -> (bool, Vec<Vec<u8>>) {
         let first = receive_while_delivering(delivery.as_mut(), &mut receiver).await;
         let second = receive_while_delivering(delivery.as_mut(), &mut receiver).await;
         let idle = !is_ready(delivery.as_mut()).await;
-        dispatch(
-            &mut broker,
-            Message {
-                payload: b"third".to_vec(),
-                ..a_message()
-            },
-        );
+        let mut message = a_message();
+        message.set_payload(b"third".to_vec());
+        dispatch(&mut broker, message);
         let third = receive_while_delivering(delivery.as_mut(), &mut receiver).await;
         (blocked && idle, vec![first, second, third])
     };

@@ -22,7 +22,7 @@ fn queued_message_can_be_taken_for_its_recipient() {
         .unwrap()
         .expect("a message was queued for this recipient");
 
-    assert_eq!(received.payload.as_slice(), a_payload());
+    assert_eq!(received.payload(), a_payload());
 }
 
 #[test]

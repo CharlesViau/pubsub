@@ -5,11 +5,12 @@ use crate::fixtures::authentication::an_authenticated_identity;
 use crate::fixtures::client_connection::{
     RecordingConnection, a_client_connection, an_open_connection,
 };
+use std::convert::Infallible;
 use std::sync::Arc;
 
 use broker::{
-    Broker, BrokerSettings, Client, ClientId, ClientRole, Message, PresenceEncoder, PresenceNotice,
-    Reliability, TopicId,
+    Broker, BrokerSettings, Client, ClientId, ClientRole, Message, MessageEncoder, PresenceEncoder,
+    PresenceNotice, Reliability, TopicId,
 };
 use bytes::Bytes;
 
@@ -97,34 +98,48 @@ pub fn connect_player_recording_its_connection(
 }
 
 pub fn a_message(topic_id: TopicId, reliability: Reliability) -> Message {
-    Message {
-        topic_id,
-        sender: None,
-        wire_frame: Default::default(),
-        reliability,
-        payload: b"payload".to_vec(),
+    Message::new(topic_id, reliability, b"payload".to_vec())
+}
+
+pub struct GameMessageEncoder;
+
+impl MessageEncoder for GameMessageEncoder {
+    type Error = Infallible;
+
+    fn encode(&self, message: &Message) -> Result<Bytes, Self::Error> {
+        Ok(encoded_message(
+            message.topic_id(),
+            message.sender(),
+            message.reliability(),
+            message.payload(),
+        ))
+    }
+
+    fn validate_frame(&self, _: &[u8]) -> Result<(), Self::Error> {
+        Ok(())
     }
 }
 
-/// Stands for the bytes a host encoded before handing a message over.
-pub const AN_ENCODED_FRAME: &[u8] = b"encoded by the host";
+pub fn encoded_message(
+    topic: TopicId,
+    sender: Option<ClientId>,
+    reliability: Reliability,
+    payload: &[u8],
+) -> Bytes {
+    Bytes::from(format!("{topic:?}:{sender:?}:{reliability:?}:{payload:?}"))
+}
 
 /// A message its host has already encoded, as sent by `sender` on `topic_id`.
 pub fn a_message_encoded_for(topic_id: TopicId, sender: ClientId) -> Message {
-    let message = Message {
-        sender: Some(sender),
-        ..a_message(topic_id, Reliability::Reliable)
-    };
-    message
-        .wire_frame
-        .get_or_store(Bytes::from_static(AN_ENCODED_FRAME));
+    let message = a_message(topic_id, Reliability::Reliable).with_sender(sender);
+    message.encoded_with(&GameMessageEncoder).unwrap();
     message
 }
 
 /// The encoded form each message waiting for `client_id` still carries.
-pub fn frames_received(broker: &mut Broker, client_id: ClientId) -> Vec<Option<Bytes>> {
+pub fn frames_received(broker: &mut Broker, client_id: ClientId) -> Vec<Bytes> {
     std::iter::from_fn(|| broker.take_next_message_for_client(client_id).ok()?)
-        .map(|message| message.wire_frame.get().cloned())
+        .map(|message| message.encoded_with(&GameMessageEncoder).unwrap())
         .collect()
 }
 
@@ -144,9 +159,9 @@ pub fn received(
     std::iter::from_fn(|| broker.take_next_message_for_client(client_id).ok()?)
         .map(|message| {
             (
-                message.topic_id,
-                message.sender,
-                String::from_utf8_lossy(&message.payload).into_owned(),
+                message.topic_id(),
+                message.sender(),
+                String::from_utf8_lossy(message.payload()).into_owned(),
             )
         })
         .collect()

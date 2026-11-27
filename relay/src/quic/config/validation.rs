@@ -9,6 +9,7 @@ impl QuicServerConfig {
 
     pub(in crate::quic) fn validate_broker_settings(&self) -> Result<(), QuicServerConfigError> {
         self.validate_command_capacity()?;
+        self.validate_pending_capacity()?;
         self.validate_topics()
     }
 
@@ -44,6 +45,23 @@ impl QuicServerConfig {
             return Err(QuicServerConfigError::TooManyTopics {
                 configured: self.topics.len(),
                 maximum: self.limits.max_topics.get(),
+            });
+        }
+        Ok(())
+    }
+
+    fn validate_pending_capacity(&self) -> Result<(), QuicServerConfigError> {
+        let configured = self
+            .limits
+            .max_pending_connections
+            .unwrap_or(self.max_connections)
+            .get()
+            .min(self.max_connections.get());
+        let maximum = tokio::sync::Semaphore::MAX_PERMITS;
+        if configured > maximum {
+            return Err(QuicServerConfigError::PendingConnectionCapacityTooLarge {
+                configured,
+                maximum,
             });
         }
         Ok(())

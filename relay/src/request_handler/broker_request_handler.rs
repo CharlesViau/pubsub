@@ -136,7 +136,7 @@ impl<Publisher, Subscriptions, Permissions, Topics, Messenger, Disconnector>
             Ok(Ok(reports)) => {
                 let overflows: usize = reports
                     .iter()
-                    .filter(|report| report.message.reliability == Reliability::Unreliable)
+                    .filter(|report| report.message.reliability() == Reliability::Unreliable)
                     .map(|report| report.full_client_ids.len())
                     .sum();
                 if overflows != 0 {

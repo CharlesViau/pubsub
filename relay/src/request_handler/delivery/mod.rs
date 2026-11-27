@@ -1,18 +1,20 @@
 mod mapper;
 
-use broker::Message;
+use broker::{Message, MessageEncoder};
 use bytes::Bytes;
 use communication::{MessageEncodeError, MessageLimits};
 
 /// Turns a message into the bytes its recipients are sent.
 pub struct DeliveryEncoder {
     encoder: communication::DeliveryEncoder,
+    limits: MessageLimits,
 }
 
 impl DeliveryEncoder {
     pub fn new(limits: MessageLimits) -> Self {
         Self {
             encoder: communication::DeliveryEncoder::new(limits),
+            limits,
         }
     }
 
@@ -32,11 +34,24 @@ impl DeliveryEncoder {
     /// Connections on different threads may encode the same message at the
     /// same moment; one result is kept and all of them send it.
     pub fn frame_of(&self, message: &Message) -> Result<Bytes, MessageEncodeError> {
-        if let Some(frame) = message.wire_frame.get() {
-            return Ok(frame.clone());
-        }
+        message.encoded_with(self)
+    }
+}
+
+impl MessageEncoder for DeliveryEncoder {
+    type Error = MessageEncodeError;
+
+    fn encode(&self, message: &Message) -> Result<Bytes, Self::Error> {
         let mut frame = Vec::new();
         self.encode_into(message, &mut frame)?;
-        Ok(message.wire_frame.get_or_store(Bytes::from(frame)).clone())
+        Ok(Bytes::from(frame))
+    }
+
+    fn validate_frame(&self, frame: &[u8]) -> Result<(), Self::Error> {
+        let maximum = self.limits.max_message_bytes();
+        if frame.len() > maximum {
+            return Err(MessageEncodeError::frame_too_large(frame.len(), maximum));
+        }
+        Ok(())
     }
 }

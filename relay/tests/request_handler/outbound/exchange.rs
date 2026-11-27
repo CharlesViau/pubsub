@@ -53,7 +53,7 @@ async fn only_the_client_selected_by_the_subscription_handler_has_a_delivery() {
     exchange.stop().await;
 
     assert!(excluded.is_none());
-    assert!(matches!(received, Some(message) if message.payload == a_payload()));
+    assert!(matches!(received, Some(message) if message.payload() == a_payload()));
 }
 
 #[tokio::test]

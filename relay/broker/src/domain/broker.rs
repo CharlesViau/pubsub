@@ -21,6 +21,7 @@ use crate::domain::topic_registry::error::{PublishError, TopicLookupError};
 
 mod direct_messages;
 mod disconnections;
+mod identity;
 mod presence;
 mod runtime_topics;
 
@@ -187,14 +188,14 @@ impl Broker {
     ) -> Result<(), RequestPublishError> {
         if let Err(error) = self
             .clients
-            .authorize_publication_request(client_id, message.topic_id)
+            .authorize_publication_request(client_id, message.topic_id())
         {
             return Err(RequestPublishError::from_permission_error(error, message));
         }
-        if self.is_reserved(message.topic_id) {
+        if self.is_reserved(message.topic_id()) {
             return Err(RequestPublishError::Unauthorized { client_id, message });
         }
-        message.stamp_sender(client_id);
+        message.set_sender(Some(client_id));
         self.publish(message).map_err(Into::into)
     }
 

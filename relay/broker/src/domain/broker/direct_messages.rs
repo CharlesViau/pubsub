@@ -29,9 +29,9 @@ impl Broker {
         if self.clients.ensure_connected(client_id).is_err() {
             return Err(RequestPublishError::ClientNotConnected { client_id, message });
         }
-        message.stamp_topic(direct_topic);
-        message.stamp_sender(requester_id);
-        let reliability = message.reliability;
+        message.set_topic_id(direct_topic);
+        message.set_sender(Some(requester_id));
+        let reliability = message.reliability();
         let queued = self
             .clients
             .queue_message_for_client(client_id, &Arc::new(message));

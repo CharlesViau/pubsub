@@ -22,7 +22,7 @@ fn a_batch_preserves_mailbox_order_across_topics() {
         .unwrap()
         .unwrap();
     let (messages, _receipt) = batch.into_parts();
-    let topics: Vec<_> = messages.iter().map(|message| message.topic_id).collect();
+    let topics: Vec<_> = messages.iter().map(|message| message.topic_id()).collect();
 
     assert_eq!(topics, [a_topic_id(), another_topic_id()]);
 }
@@ -92,7 +92,7 @@ fn completing_a_batch_returns_the_next_pending_messages() {
         .unwrap();
     let (messages, _receipt) = next.into_parts();
 
-    assert_eq!(messages[0].payload, another_payload());
+    assert_eq!(messages[0].payload(), another_payload());
 }
 
 #[test]
@@ -179,5 +179,5 @@ fn an_empty_mailbox_does_not_start_a_batch() {
     let (messages, _receipt) = batch.into_parts();
 
     assert!(empty.is_none());
-    assert_eq!(messages[0].payload, a_payload());
+    assert_eq!(messages[0].payload(), a_payload());
 }

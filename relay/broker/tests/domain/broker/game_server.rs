@@ -4,11 +4,9 @@
 use crate::fixtures::authentication::SUBJECT;
 use crate::fixtures::game_broker::*;
 use broker::{
-    ClientDisconnectReason, ClientDisconnectionError, ClientId, Message,
-    PublicationPermissionError, Reliability, RequestPublishError, SubscriptionError, TopicId,
-    TopicManagementError,
+    ClientDisconnectReason, ClientDisconnectionError, ClientId, PublicationPermissionError,
+    Reliability, RequestPublishError, SubscriptionError, TopicId, TopicManagementError,
 };
-use bytes::Bytes;
 
 #[test]
 fn a_request_is_stamped_with_its_requester_even_when_it_names_another_sender() {
@@ -18,11 +16,7 @@ fn a_request_is_stamped_with_its_requester_even_when_it_names_another_sender() {
     broker
         .request_grant_publication(SERVICE, PLAYER, A_TOPIC)
         .unwrap();
-    let forged = Message {
-        sender: Some(ANOTHER_PLAYER),
-        wire_frame: Default::default(),
-        ..a_message(A_TOPIC, Reliability::Reliable)
-    };
+    let forged = a_message(A_TOPIC, Reliability::Reliable).with_sender(ANOTHER_PLAYER);
 
     broker.request_publish(PLAYER, forged).unwrap();
     dispatch(&mut broker, A_TOPIC);
@@ -37,15 +31,15 @@ fn a_request_is_stamped_with_its_requester_even_when_it_names_another_sender() {
 fn a_message_encoded_for_its_requester_is_delivered_with_those_bytes() {
     let mut broker = a_game_broker();
     broker.subscribe(SERVICE, A_TOPIC).unwrap();
+    let message = a_message_encoded_for(A_TOPIC, SERVICE);
+    let encoded = message.encoded_with(&GameMessageEncoder).unwrap();
 
-    broker
-        .request_publish(SERVICE, a_message_encoded_for(A_TOPIC, SERVICE))
-        .unwrap();
+    broker.request_publish(SERVICE, message).unwrap();
     dispatch(&mut broker, A_TOPIC);
 
     assert_eq!(
-        frames_received(&mut broker, SERVICE),
-        [Some(Bytes::from_static(AN_ENCODED_FRAME))]
+        frames_received(&mut broker, SERVICE)[0].as_ptr(),
+        encoded.as_ptr()
     );
 }
 
@@ -59,24 +53,61 @@ fn bytes_encoded_for_another_sender_are_never_delivered() {
         .unwrap();
     dispatch(&mut broker, A_TOPIC);
 
-    assert_eq!(frames_received(&mut broker, SERVICE), [None]);
+    assert_eq!(
+        frames_received(&mut broker, SERVICE),
+        [encoded_message(
+            A_TOPIC,
+            Some(SERVICE),
+            Reliability::Reliable,
+            b"payload"
+        )]
+    );
 }
 
 #[test]
 fn a_direct_message_keeps_its_bytes_only_when_encoded_for_the_direct_topic() {
     let mut broker = a_game_broker();
     connect_player(&mut broker, PLAYER);
+    let message = a_message_encoded_for(DIRECT, SERVICE);
+    let encoded = message.encoded_with(&GameMessageEncoder).unwrap();
 
     broker
-        .request_send_to_client(SERVICE, PLAYER, a_message_encoded_for(DIRECT, SERVICE))
+        .request_send_to_client(SERVICE, PLAYER, message)
         .unwrap();
     broker
         .request_send_to_client(SERVICE, PLAYER, a_message_encoded_for(A_TOPIC, SERVICE))
         .unwrap();
+    let received = frames_received(&mut broker, PLAYER);
 
     assert_eq!(
-        frames_received(&mut broker, PLAYER),
-        [Some(Bytes::from_static(AN_ENCODED_FRAME)), None]
+        (received[0].as_ptr(), received),
+        (
+            encoded.as_ptr(),
+            (0..2)
+                .map(|_| encoded_message(DIRECT, Some(SERVICE), Reliability::Reliable, b"payload"))
+                .collect::<Vec<_>>()
+        )
+    );
+}
+
+#[test]
+fn republishing_with_the_same_sender_uses_the_changed_payload() {
+    let mut broker = a_game_broker();
+    broker.subscribe(SERVICE, A_TOPIC).unwrap();
+    let mut message = a_message_encoded_for(A_TOPIC, SERVICE);
+    message.set_payload(b"updated".to_vec());
+
+    broker.request_publish(SERVICE, message).unwrap();
+    dispatch(&mut broker, A_TOPIC);
+
+    assert_eq!(
+        frames_received(&mut broker, SERVICE),
+        [encoded_message(
+            A_TOPIC,
+            Some(SERVICE),
+            Reliability::Reliable,
+            b"updated"
+        )]
     );
 }
 

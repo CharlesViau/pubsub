@@ -40,7 +40,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 serde_json = "1"
 tls-fixtures = { path = "tests/tls-fixtures" }
 tempfile = "3.27.0"
-tokio = { workspace = true, features = ["process", "io-util"] }
+tokio = { workspace = true, features = ["process", "io-util", "test-util"] }
 
 [[bench]]
 name = "quic_load"

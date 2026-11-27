@@ -57,6 +57,43 @@ fn duplicate_topics_are_rejected() {
 }
 
 #[test]
+fn a_pending_connection_capacity_above_the_semaphore_limit_is_rejected() {
+    let mut config = a_config();
+    config.max_connections = NonZeroUsize::new(tokio::sync::Semaphore::MAX_PERMITS + 1).unwrap();
+
+    let result = config.validate();
+
+    assert_eq!(
+        result,
+        Err(QuicServerConfigError::PendingConnectionCapacityTooLarge {
+            configured: config.max_connections.get(),
+            maximum: tokio::sync::Semaphore::MAX_PERMITS,
+        })
+    );
+}
+
+#[test]
+fn a_larger_connection_budget_with_a_supported_pending_cap_is_accepted() {
+    let mut config = a_config();
+    config.max_connections = NonZeroUsize::new(tokio::sync::Semaphore::MAX_PERMITS + 1).unwrap();
+    config.limits.max_pending_connections = NonZeroUsize::new(tokio::sync::Semaphore::MAX_PERMITS);
+
+    let result = config.validate();
+
+    assert_eq!(result, Ok(()));
+}
+
+#[test]
+fn the_total_connection_budget_caps_pending_connections() {
+    let mut config = a_config();
+    config.limits.max_pending_connections = NonZeroUsize::new(usize::MAX);
+
+    let result = config.validate();
+
+    assert_eq!(result, Ok(()));
+}
+
+#[test]
 fn the_message_budget_must_fit_a_permission_request_with_maximum_identifiers() {
     let mut config = a_config();
     config.message_limits = message_limits(minimum_frame_length() - 1);

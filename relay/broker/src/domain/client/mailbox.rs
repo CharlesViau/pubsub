@@ -25,7 +25,7 @@ impl Mailbox {
     pub(crate) fn enqueue(&mut self, message: Arc<Message>) -> Result<bool, Arc<Message>> {
         let notification_required = self.pending_messages.is_empty() && self.reserved_messages == 0;
         if !self.has_capacity()
-            && (message.reliability != Reliability::Reliable || !self.evict_oldest_unreliable())
+            && (message.reliability() != Reliability::Reliable || !self.evict_oldest_unreliable())
         {
             return Err(message);
         }
@@ -38,7 +38,7 @@ impl Mailbox {
         let Some(index) = self
             .pending_messages
             .iter()
-            .position(|message| message.reliability == Reliability::Unreliable)
+            .position(|message| message.reliability() == Reliability::Unreliable)
         else {
             return false;
         };

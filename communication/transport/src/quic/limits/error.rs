@@ -8,9 +8,11 @@ pub enum ConnectionLimitsError {
     SendWindowTooSmall { configured: usize, minimum: usize },
     #[error("the receive window of {0} bytes exceeds QUIC's representable limit")]
     ReceiveWindowTooLarge(usize),
-    #[error("the keep-alive interval must be positive")]
+    #[error("the keep-alive interval must be positive and fit the monotonic clock")]
     InvalidKeepAliveInterval,
-    #[error("the idle timeout must be positive and representable in QUIC")]
+    #[error(
+        "the idle timeout must be at least one millisecond and fit QUIC and the monotonic clock"
+    )]
     InvalidIdleTimeout,
     #[error("the keep-alive interval must be shorter than the idle timeout")]
     KeepAliveNotBelowIdleTimeout,

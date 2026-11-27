@@ -18,11 +18,27 @@
 //! cargo bench --bench player_load -- --players 500 --duration-secs 10
 //! ```
 
+#[path = "player_load/arguments.rs"]
+pub(crate) mod arguments;
+#[path = "player_load/receives.rs"]
+pub(crate) mod receives;
+#[path = "player_load/schedule.rs"]
+pub(crate) mod schedule;
 #[path = "player_load/sends.rs"]
-mod sends;
+pub(crate) mod sends;
+
+#[cfg(test)]
+#[allow(
+    dead_code,
+    unused_imports,
+    reason = "the benchmark has no test harness; player_load_checks runs these tests"
+)]
+#[path = "player_load/checks/window.rs"]
+mod window_checks;
 
 use ::authentication::{AuthenticatedIdentity, AuthenticationFuture, AuthenticationGateway};
 use ::relay::{QuicServer, QuicServerConfig, RelayLimits, RelayMetricsSnapshot};
+use arguments::rate;
 use clap::{Arg, ArgAction, Command, value_parser};
 use communication::quic::ClientConfig;
 use communication::quic::tls::{
@@ -30,9 +46,11 @@ use communication::quic::tls::{
     server_config_with_optional_client_auth_from_pem,
 };
 use communication::{
-    ClientId, PresenceEvent, RelayConnection, RelayConnectionConfig, RelayReceiver, RelaySender,
-    TopicId,
+    ClientId, PresenceEvent, ReceiveError, RelayConnection, RelayConnectionConfig, RelayReceiver,
+    RelaySender, TopicId,
 };
+use receives::{ReceiveFailures, receive_before};
+use schedule::{PublicationSchedule, publication_period};
 use sends::{Sends, problems};
 use std::collections::HashSet;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -41,7 +59,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use tls_fixtures::SelfSignedIdentity;
 use tokio::task::JoinSet;
-use tokio::time::{Instant, interval_at, timeout, timeout_at};
+use tokio::time::{Instant, timeout};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -78,6 +96,7 @@ struct Window {
     epoch: Instant,
     start: Instant,
     end: Instant,
+    final_tick_allowance: Duration,
 }
 
 impl Window {
@@ -85,11 +104,20 @@ impl Window {
         (self.epoch.elapsed().as_nanos() as u64).to_le_bytes()
     }
 
-    /// How long ago a stamped message was sent, if it was sent while measuring.
+    /// Measures actual send-to-arrival time, including the final scheduled
+    /// publications that the runtime wakes just after the nominal window.
     fn delay_of(&self, payload: &[u8]) -> Option<Duration> {
         let stamp = payload.first_chunk::<TIMESTAMP_BYTES>()?;
         let sent = self.epoch + Duration::from_nanos(u64::from_le_bytes(*stamp));
-        (sent >= self.start && sent < self.end).then(|| sent.elapsed())
+        (sent >= self.start && sent < self.sending_deadline()).then(|| sent.elapsed())
+    }
+
+    fn sending_deadline(&self) -> Instant {
+        self.end + self.final_tick_allowance
+    }
+
+    fn drain_deadline(&self) -> Instant {
+        self.sending_deadline() + DRAIN
     }
 }
 
@@ -119,6 +147,12 @@ impl Arrivals {
         let index = (self.delays_us.len() - 1) * percentile / 100;
         f64::from(self.delays_us[index]) / 1000.0
     }
+}
+
+struct Reception {
+    arrivals: Arrivals,
+    senders: HashSet<ClientId>,
+    outcome: Result<(), ReceiveError>,
 }
 
 /// Accepts any token and uses it as the player's account name.
@@ -154,12 +188,12 @@ fn scenario() -> Scenario {
     let matches = Command::new("player_load")
         .about("Measures one zone: players send inputs, the zone server broadcasts state")
         .arg(count("players", "200", "Authenticated players"))
-        .arg(count(
+        .arg(rate(
             "input-hz",
             "20",
             "Inputs each player sends per second",
         ))
-        .arg(count(
+        .arg(rate(
             "state-hz",
             "20",
             "State updates the zone sends per second",
@@ -185,8 +219,8 @@ fn scenario() -> Scenario {
     };
     Scenario {
         players: value("players"),
-        input_hz: value("input-hz") as u32,
-        state_hz: value("state-hz") as u32,
+        input_hz: *matches.get_one::<u32>("input-hz").expect("defaulted"),
+        state_hz: *matches.get_one::<u32>("state-hz").expect("defaulted"),
         state_bytes: value("state-bytes").max(TIMESTAMP_BYTES),
         duration: Duration::from_secs(value("duration-secs") as u64),
         workers: value("workers"),
@@ -275,9 +309,6 @@ async fn admit_players(
     Ok(())
 }
 
-/// Publishes stamped datagrams at a steady rate for the measured window.
-/// A send that fails does not end the publisher: every tick of the scenario
-/// is attempted and counted, so that what could not be sent shows as lost.
 async fn publish_at(
     mut sender: RelaySender,
     topic: TopicId,
@@ -287,36 +318,38 @@ async fn publish_at(
     window: Window,
 ) -> Sends {
     let mut payload = vec![0; bytes];
-    let mut ticks = interval_at(first, Duration::from_secs(1) / hz);
-    let mut sends = Sends::default();
-    loop {
-        ticks.tick().await;
-        if Instant::now() >= window.end {
-            return sends;
-        }
+    let mut schedule = PublicationSchedule::new(first, window.end, hz);
+    let mut sends = Sends::for_plan(schedule.planned());
+    while let Some(scheduled) = schedule.next_tick().await {
+        sends.record_scheduling_delay(scheduled.elapsed());
         payload[..TIMESTAMP_BYTES].copy_from_slice(&window.stamp());
         sends.record(sender.publish_unreliable(topic, &payload).await);
     }
+    sends
 }
 
-/// Receives until the drain deadline, recording deliveries on `topic` that
-/// were sent during the window, and who sent them.
-async fn receive_on(
-    mut receiver: RelayReceiver,
-    topic: TopicId,
-    window: Window,
-) -> (Arrivals, HashSet<ClientId>) {
+/// Receives the planned publications, including delayed final ticks, until
+/// their drain deadline, recording latency and who sent them.
+async fn receive_on(mut receiver: RelayReceiver, topic: TopicId, window: Window) -> Reception {
     let (mut arrivals, mut senders) = (Arrivals::default(), HashSet::new());
-    while let Ok(Ok(delivery)) = timeout_at(window.end + DRAIN, receiver.receive()).await {
-        if delivery.topic_id != topic {
-            continue;
-        }
-        if let Some(delay) = window.delay_of(delivery.payload) {
+    let outcome = loop {
+        let delivery = match receive_before(window.drain_deadline(), receiver.receive()).await {
+            Ok(Some(delivery)) => delivery,
+            Ok(None) => break Ok(()),
+            Err(error) => break Err(error),
+        };
+        if delivery.topic_id == topic
+            && let Some(delay) = window.delay_of(delivery.payload)
+        {
             arrivals.record(delay);
             senders.insert(delivery.sender);
         }
+    };
+    Reception {
+        arrivals,
+        senders,
+        outcome,
     }
-    (arrivals, senders)
 }
 
 async fn run(scenario: Scenario) -> Result<(), Error> {
@@ -349,8 +382,10 @@ async fn run(scenario: Scenario) -> Result<(), Error> {
         epoch,
         start,
         end: start + scenario.duration,
+        final_tick_allowance: publication_period(scenario.input_hz)
+            .max(publication_period(scenario.state_hz)),
     };
-    let input_period = Duration::from_secs(1) / scenario.input_hz;
+    let input_period = publication_period(scenario.input_hz);
     let mut inputs_sent = JoinSet::new();
     let mut state_received = JoinSet::new();
     for (index, player) in players.into_iter().enumerate() {
@@ -383,21 +418,27 @@ async fn run(scenario: Scenario) -> Result<(), Error> {
         inputs_offered.merge(sent?);
     }
     let mut state = Arrivals::default();
+    let mut receive_failures = ReceiveFailures::default();
     while let Some(received) = state_received.join_next().await {
-        state.merge(received?.0);
+        let received = received?;
+        receive_failures.record("state", received.outcome);
+        state.merge(received.arrivals);
     }
-    let (inputs, input_senders) = zone_inputs.await?;
+    let inputs = zone_inputs.await?;
+    receive_failures.record("input", inputs.outcome);
     let totals = server.metrics().snapshot();
     server.shutdown().await?;
 
-    let problems = problems(&inputs_offered, &state_sent);
+    let mut problems = problems(&inputs_offered, &state_sent);
+    problems.extend(receive_failures.problem());
     Measurements {
         setup,
         inputs_offered,
-        inputs,
-        input_senders: input_senders.len(),
+        inputs: inputs.arrivals,
+        input_senders: inputs.senders.len(),
         state_sent,
         state,
+        receive_failures,
         totals,
     }
     .print(scenario);
@@ -419,6 +460,7 @@ struct Measurements {
     input_senders: usize,
     state_sent: Sends,
     state: Arrivals,
+    receive_failures: ReceiveFailures,
     totals: RelayMetricsSnapshot,
 }
 
@@ -430,12 +472,15 @@ impl Measurements {
             self.inputs_offered.attempted(),
             self.inputs_offered.failed(),
         );
+        let (inputs_planned, inputs_missed) =
+            (self.inputs_offered.planned(), self.inputs_offered.missed());
         let (state_sent, state_failed) = (self.state_sent.attempted(), self.state_sent.failed());
+        let (state_planned, state_missed) = (self.state_sent.planned(), self.state_sent.missed());
         let lost = |arrived: u64, expected: u64| {
             100.0 * expected.saturating_sub(arrived) as f64 / expected.max(1) as f64
         };
         // Expected from every update the scenario called for, sent or not.
-        let state_expected = state_sent * scenario.players as u64;
+        let state_expected = state_planned * scenario.players as u64;
         let seconds = scenario.duration.as_secs_f64();
         println!(
             "scenario: {} players, inputs {} Hz, state {} Hz x {} bytes, {seconds:.0} s, {} threads",
@@ -452,18 +497,29 @@ impl Measurements {
         let (input_p50, input_p99) = (inputs.percentile_ms(50), inputs.percentile_ms(99));
         let (state_p50, state_p99) = (state.percentile_ms(50), state.percentile_ms(99));
         println!(
-            "inputs (players -> zone): {inputs_offered} attempted, {inputs_failed} failed to send, {} arrived, {:.2}% lost, p50 {input_p50:.2} ms, p99 {input_p99:.2} ms, from {input_senders} distinct senders",
+            "inputs (players -> zone): {inputs_planned} planned, {inputs_offered} attempted, {inputs_failed} failed to send, {inputs_missed} missed ticks, {} arrived, {:.2}% lost, p50 {input_p50:.2} ms, p99 {input_p99:.2} ms, from {input_senders} distinct senders",
             inputs.count,
-            lost(inputs.count, inputs_offered),
+            lost(inputs.count, inputs_planned),
         );
         println!(
-            "state (zone -> players): {state_sent} updates attempted, {state_failed} failed to send, {state_expected} deliveries expected, {} arrived, {:.2}% lost, p50 {state_p50:.2} ms, p99 {state_p99:.2} ms",
+            "state (zone -> players): {state_planned} updates planned, {state_sent} attempted, {state_failed} failed to send, {state_missed} missed ticks, {state_expected} deliveries expected, {} arrived, {:.2}% lost, p50 {state_p50:.2} ms, p99 {state_p99:.2} ms",
             state.count,
             lost(state.count, state_expected),
         );
         println!(
-            "throughput: {:.0} messages per second through the relay",
+            "reception: {} receivers failed before the drain deadline",
+            self.receive_failures.count()
+        );
+        println!(
+            "delivered per scheduled second: {:.0} messages",
             (inputs.count + state.count) as f64 / seconds
+        );
+        println!(
+            "scheduling: final ticks have one extra period (inputs {:.2} ms, state {:.2} ms); maximum send lateness: inputs {:.2} ms, state {:.2} ms; p50/p99 measure send-to-arrival",
+            publication_period(scenario.input_hz).as_secs_f64() * 1000.0,
+            publication_period(scenario.state_hz).as_secs_f64() * 1000.0,
+            self.inputs_offered.max_scheduling_delay().as_secs_f64() * 1000.0,
+            self.state_sent.max_scheduling_delay().as_secs_f64() * 1000.0,
         );
         println!(
             "relay totals: {} slow clients disconnected, {} mailbox overflows, {} datagrams dropped, {} publications rejected busy, {} too large, {} connections refused",

@@ -23,7 +23,7 @@ async fn publishing_delivers_to_a_subscriber_without_an_explicit_dispatch() {
         .unwrap();
     broker.stop().await;
 
-    assert!(matches!(received, Some(message) if message.payload == a_payload()));
+    assert!(matches!(received, Some(message) if message.payload() == a_payload()));
 }
 
 #[tokio::test]
@@ -34,7 +34,7 @@ async fn publishing_reports_older_queued_messages_before_the_new_publication() {
     broker.stop().await;
     let payloads: Vec<_> = reports
         .iter()
-        .map(|report| report.message.payload.as_slice())
+        .map(|report| report.message.payload())
         .collect();
 
     assert_eq!(payloads, [another_payload(), a_payload()]);
@@ -91,7 +91,7 @@ async fn publishing_leaves_another_topics_backlog_untouched() {
         .unwrap();
 
     assert!(matches!(remaining, Some(report)
-        if report.message.topic_id == another_topic_id() && report.message.payload == another_payload()));
+        if report.message.topic_id() == another_topic_id() && report.message.payload() == another_payload()));
 }
 
 #[tokio::test]
@@ -182,7 +182,7 @@ async fn a_publication_without_subscribers_still_returns_its_dispatch_report() {
     broker.stop().await;
 
     assert!(matches!(reports.as_slice(), [report]
-        if report.message.topic_id == a_topic_id() && report.message.payload == a_payload()
+        if report.message.topic_id() == a_topic_id() && report.message.payload() == a_payload()
             && report.queued_client_ids.is_empty() && report.full_client_ids.is_empty()
             && report.disconnected_client_ids.is_empty()));
 }
@@ -217,11 +217,11 @@ async fn a_rejected_publication_returns_its_message_without_draining_a_full_topi
         stopped.dispatch_next_topic_message(a_topic_id()).unwrap(),
         stopped.dispatch_next_topic_message(a_topic_id()).unwrap(),
     ]
-    .map(|report| report.map(|report| report.message.payload.clone()));
+    .map(|report| report.map(|report| report.message.payload().to_vec()));
 
     assert!(
         matches!(rejected, Err(PublishError::TopicQueueFull(message))
-        if message.topic_id == a_topic_id() && message.payload == a_payload())
+        if message.topic_id() == a_topic_id() && message.payload() == a_payload())
     );
     assert_eq!(remaining, [Some(another_payload().to_vec()), None]);
 }

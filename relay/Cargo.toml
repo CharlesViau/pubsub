@@ -17,5 +17,5 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 protocol = { path = "../communication/protocol" }
 broker-fixtures = { path = "../tests/broker-fixtures" }
 tls-fixtures = { path = "../tests/tls-fixtures" }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }
 

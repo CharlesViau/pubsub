@@ -4,6 +4,7 @@ use crate::application::publisher::RequestPublishResult;
 use crate::domain::client::{Client, ClientConnection, ClientId, ClientRole};
 use crate::domain::client_disconnection_error::ClientDisconnectionError;
 use crate::domain::client_registry::{ClientNotConnected, DispatchReport};
+use crate::domain::identity_refresh_error::IdentityRefreshError;
 use crate::domain::message::Message;
 use crate::domain::publication_errors::RequestPublishError;
 use crate::domain::subscription_error::SubscriptionError;
@@ -127,6 +128,28 @@ impl BrokerCommand for ConnectAuthenticatedPlayer {
     }
 }
 
+pub struct RefreshClientIdentity {
+    pub client_id: ClientId,
+    pub identity: AuthenticatedIdentity,
+}
+
+impl fmt::Debug for RefreshClientIdentity {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("RefreshClientIdentity")
+            .field("client_id", &self.client_id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl BrokerCommand for RefreshClientIdentity {
+    type Output = Result<(), IdentityRefreshError>;
+
+    fn execute(self, broker: &mut Broker) -> Self::Output {
+        broker.refresh_client_identity(self.client_id, self.identity)
+    }
+}
+
 #[derive(Debug)]
 pub struct Disconnect {
     pub client_id: ClientId,
@@ -149,7 +172,7 @@ impl BrokerCommand for Publish {
     type Output = Result<Vec<DispatchReport>, PublishError>;
 
     fn execute(self, broker: &mut Broker) -> Self::Output {
-        let topic_id = self.message.topic_id;
+        let topic_id = self.message.topic_id();
         broker.publish(self.message)?;
         Ok(dispatch_pending_topic_messages(broker, topic_id))
     }
@@ -165,7 +188,7 @@ impl BrokerCommand for RequestPublish {
     type Output = RequestPublishResult;
 
     fn execute(self, broker: &mut Broker) -> Self::Output {
-        let topic_id = self.message.topic_id;
+        let topic_id = self.message.topic_id();
         broker.request_publish(self.client_id, self.message)?;
         Ok(dispatch_pending_topic_messages(broker, topic_id))
     }

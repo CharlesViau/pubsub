@@ -35,8 +35,8 @@ fn dispatch_returns_an_empty_recipient_report_with_the_original_message()
     assert!(report.queued_client_ids.is_empty());
     assert!(report.full_client_ids.is_empty());
     assert!(report.disconnected_client_ids.is_empty());
-    assert_eq!(report.message.topic_id, a_topic_id());
-    assert_eq!(report.message.payload.as_slice(), another_payload());
+    assert_eq!(report.message.topic_id(), a_topic_id());
+    assert_eq!(report.message.payload(), another_payload());
     Ok(())
 }
 
@@ -61,7 +61,7 @@ fn dispatch_queues_the_published_message_for_a_connected_subscriber()
         .take_next_message_for_client(a_client_id())?
         .expect("the subscriber receives the message");
 
-    assert_eq!(received.payload.as_slice(), another_payload());
+    assert_eq!(received.payload(), another_payload());
     Ok(())
 }
 
@@ -78,7 +78,7 @@ fn dispatch_preserves_publication_reliability() -> Result<(), Box<dyn std::error
         .take_next_message_for_client(a_client_id())?
         .expect("the subscriber receives the message");
 
-    assert_eq!(received.reliability, Reliability::Unreliable);
+    assert_eq!(received.reliability(), Reliability::Unreliable);
     Ok(())
 }
 
@@ -142,7 +142,7 @@ fn dispatch_delivers_one_shared_message_to_both_subscribers()
         broker.take_next_message_for_client(a_client_id())?,
         broker.take_next_message_for_client(another_client_id())?,
     ];
-    let payloads = [first.payload.as_slice(), second.payload.as_slice()];
+    let payloads = [first.payload(), second.payload()];
 
     assert_eq!(payloads, [another_payload(), another_payload()]);
     assert!(Arc::ptr_eq(&first, &report.message) && Arc::ptr_eq(&second, &report.message));
@@ -193,7 +193,7 @@ fn dispatch_uses_subscriptions_after_changes_made_since_publication()
         .expect("the current subscriber receives the message");
 
     assert!(departed.is_none());
-    assert_eq!(received.payload.as_slice(), another_payload());
+    assert_eq!(received.payload(), another_payload());
     Ok(())
 }
 
@@ -232,7 +232,7 @@ fn a_disconnected_subscriber_does_not_prevent_delivery_to_a_connected_subscriber
         .expect("the connected subscriber receives the message");
     let disconnected = broker.take_next_message_for_client(a_client_id());
 
-    assert_eq!(received.payload.as_slice(), another_payload());
+    assert_eq!(received.payload(), another_payload());
     assert!(matches!(disconnected, Err(ClientNotConnected(id)) if id == a_client_id()));
     Ok(())
 }
@@ -249,8 +249,8 @@ fn dispatch_reports_a_full_mailbox_and_preserves_the_rejected_message()
     assert_eq!(report.queued_client_ids, [another_client_id()]);
     assert_eq!(report.full_client_ids, [a_client_id()]);
     assert!(report.disconnected_client_ids.is_empty());
-    assert_eq!(report.message.topic_id, a_topic_id());
-    assert_eq!(report.message.payload.as_slice(), another_payload());
+    assert_eq!(report.message.topic_id(), a_topic_id());
+    assert_eq!(report.message.payload(), another_payload());
     Ok(())
 }
 
@@ -318,7 +318,7 @@ fn dispatch_reports_a_full_mailbox_even_when_no_recipient_accepts_the_message()
     assert!(report.queued_client_ids.is_empty());
     assert_eq!(report.full_client_ids, [a_client_id()]);
     assert!(report.disconnected_client_ids.is_empty());
-    assert_eq!(report.message.payload.as_slice(), another_payload());
+    assert_eq!(report.message.payload(), another_payload());
     assert!(matches!(received, Err(ClientNotConnected(id)) if id == a_client_id()));
     Ok(())
 }
@@ -378,7 +378,7 @@ fn reading_a_mailbox_allows_the_next_shared_message_to_be_queued_once()
         .expect("reading freed capacity");
     let next = broker.take_next_message_for_client(a_client_id())?;
 
-    assert_eq!(received.payload.as_slice(), another_payload());
+    assert_eq!(received.payload(), another_payload());
     assert!(Arc::ptr_eq(&received, &report.message));
     assert!(next.is_none());
     Ok(())

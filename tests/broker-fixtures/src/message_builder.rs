@@ -41,12 +41,6 @@ impl MessageBuilder {
     }
 
     pub fn build(self) -> Message {
-        Message {
-            sender: None,
-            wire_frame: Default::default(),
-            topic_id: self.topic_id,
-            reliability: self.reliability,
-            payload: self.payload,
-        }
+        Message::new(self.topic_id, self.reliability, self.payload)
     }
 }

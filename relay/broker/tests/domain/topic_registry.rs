@@ -17,7 +17,7 @@ fn publish_returns_the_message_when_its_topic_is_not_registered() {
     assert!(matches!(
         publication,
         Err(PublishError::TopicNotRegistered(message))
-            if message.topic_id == a_topic_id() && message.payload == a_payload()
+            if message.topic_id() == a_topic_id() && message.payload() == a_payload()
     ));
 }
 
@@ -33,7 +33,7 @@ fn published_message_is_included_in_its_topic_dispatch() {
         .unwrap()
         .expect("a message was published");
 
-    assert_eq!(received.message.payload, a_payload());
+    assert_eq!(received.message.payload(), a_payload());
 }
 
 #[test]

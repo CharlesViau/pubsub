@@ -55,7 +55,7 @@ async fn cancelling_an_admitted_publication_still_notifies_its_recipient() {
 
     assert!(!completed_immediately);
     assert!(notified);
-    assert_eq!(delivered.payload, a_message().payload);
+    assert_eq!(delivered.payload(), a_message().payload());
 }
 
 #[tokio::test]

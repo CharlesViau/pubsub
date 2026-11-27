@@ -64,22 +64,17 @@ impl DeliveryScenario {
     }
 
     pub fn message(self) -> Message {
-        Message {
-            sender: None,
-            wire_frame: Default::default(),
-            topic_id: TOPIC_ID,
-            reliability: Reliability::Reliable,
-            payload: vec![PAYLOAD_FILL; self.payload_bytes],
-        }
+        Message::new(
+            TOPIC_ID,
+            Reliability::Reliable,
+            vec![PAYLOAD_FILL; self.payload_bytes],
+        )
     }
 
     pub fn marked_message(self, marker: u8) -> Message {
-        let mut message = self.message();
-        *message
-            .payload
-            .first_mut()
-            .expect("marked payload is nonempty") = marker;
-        message
+        let mut payload = vec![PAYLOAD_FILL; self.payload_bytes];
+        *payload.first_mut().expect("marked payload is nonempty") = marker;
+        Message::new(TOPIC_ID, Reliability::Reliable, payload)
     }
 
     pub fn topic_backlog(self, messages: usize) -> (Broker, Publish) {
@@ -100,7 +95,7 @@ impl DeliveryScenario {
         assert!(
             report
                 .message
-                .payload
+                .payload()
                 .iter()
                 .all(|byte| *byte == PAYLOAD_FILL)
         );
@@ -108,7 +103,7 @@ impl DeliveryScenario {
 
     pub fn assert_marked_report(self, report: &DispatchReport, marker: u8) {
         self.assert_report_fields(report);
-        let (actual_marker, payload) = report.message.payload.split_first().unwrap();
+        let (actual_marker, payload) = report.message.payload().split_first().unwrap();
         assert_eq!(*actual_marker, marker);
         assert!(payload.iter().all(|byte| *byte == PAYLOAD_FILL));
     }
@@ -131,9 +126,9 @@ impl DeliveryScenario {
         assert_eq!(recipients, self.clients().collect::<Vec<_>>());
         assert!(report.full_client_ids.is_empty());
         assert!(report.disconnected_client_ids.is_empty());
-        assert_eq!(report.message.topic_id, TOPIC_ID);
-        assert_eq!(report.message.reliability, Reliability::Reliable);
-        assert_eq!(report.message.payload.len(), self.payload_bytes);
+        assert_eq!(report.message.topic_id(), TOPIC_ID);
+        assert_eq!(report.message.reliability(), Reliability::Reliable);
+        assert_eq!(report.message.payload().len(), self.payload_bytes);
     }
 
     pub fn drain_deliveries(self, broker: &mut Broker, expected: &[Arc<Message>]) {

@@ -13,7 +13,7 @@ fn dequeue_returns_the_enqueued_message() {
 
     let received = mailbox.dequeue().expect("one message was enqueued");
 
-    assert_eq!(received.payload.as_slice(), a_payload());
+    assert_eq!(received.payload(), a_payload());
 }
 
 #[test]
@@ -27,7 +27,7 @@ fn dequeue_preserves_insertion_order_within_capacity() {
 
     let first = mailbox.dequeue().expect("the first message was enqueued");
     let second = mailbox.dequeue().expect("the second message was enqueued");
-    let received_payloads = [first.payload.as_slice(), second.payload.as_slice()];
+    let received_payloads = [first.payload(), second.payload()];
 
     assert_eq!(received_payloads, [a_payload(), another_payload()]);
 }

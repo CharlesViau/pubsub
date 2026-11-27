@@ -1,7 +1,10 @@
 mod exchange;
 
 use crate::request_handler::DeliveryEncoder;
+use broker::{Message, MessageEncoder};
+use bytes::Bytes;
 use communication::MessageLimits;
+use std::convert::Infallible;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 
@@ -23,4 +26,18 @@ pub fn an_encoder_without_body_capacity() -> DeliveryEncoder {
     DeliveryEncoder::new(MessageLimits::new(
         NonZeroUsize::new(FRAME_PREFIX_BYTES).unwrap(),
     ))
+}
+
+pub struct AnotherMessageEncoder;
+
+impl MessageEncoder for AnotherMessageEncoder {
+    type Error = Infallible;
+
+    fn encode(&self, _: &Message) -> Result<Bytes, Self::Error> {
+        Ok(Bytes::from_static(b"another encoding"))
+    }
+
+    fn validate_frame(&self, _: &[u8]) -> Result<(), Self::Error> {
+        Ok(())
+    }
 }

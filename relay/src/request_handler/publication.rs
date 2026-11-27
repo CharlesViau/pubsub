@@ -12,24 +12,22 @@ use communication::{DirectMessage, Publication, PublishRejection};
 /// direct topic. Were they to differ, the broker would discard those bytes
 /// and the delivery would be encoded again when it is sent.
 pub(super) fn into_message(sender: ClientId, publication: Publication<'_>) -> Message {
-    Message {
-        topic_id: TopicId(publication.topic_id.0),
-        sender: Some(sender),
-        wire_frame: Default::default(),
-        reliability: message_reliability(publication.reliability),
-        payload: publication.payload.to_vec(),
-    }
+    Message::new(
+        TopicId(publication.topic_id.0),
+        message_reliability(publication.reliability),
+        publication.payload.to_vec(),
+    )
+    .with_sender(sender)
 }
 
 /// The broker replaces the topic with its direct-delivery topic.
 pub(super) fn into_direct_message(sender: ClientId, message: DirectMessage<'_>) -> Message {
-    Message {
-        topic_id: TopicId(communication::TopicId::DIRECT.0),
-        sender: Some(sender),
-        wire_frame: Default::default(),
-        reliability: message_reliability(message.reliability),
-        payload: message.payload.to_vec(),
-    }
+    Message::new(
+        TopicId(communication::TopicId::DIRECT.0),
+        message_reliability(message.reliability),
+        message.payload.to_vec(),
+    )
+    .with_sender(sender)
 }
 
 pub(super) fn direct_response(

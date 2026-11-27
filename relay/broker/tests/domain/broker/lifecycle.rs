@@ -20,7 +20,7 @@ fn connecting_an_already_connected_client_keeps_its_pending_message()
         .take_next_message_for_client(a_client_id())?
         .expect("connecting again preserves the existing mailbox");
 
-    assert_eq!(received.payload.as_slice(), a_payload());
+    assert_eq!(received.payload(), a_payload());
     Ok(())
 }
 
@@ -36,7 +36,7 @@ fn registering_an_existing_topic_keeps_its_subscriptions_and_pending_message()
         .expect("registering again preserves the publication and subscription");
 
     assert!(dispatched.is_some());
-    assert_eq!(received.payload.as_slice(), another_payload());
+    assert_eq!(received.payload(), another_payload());
     Ok(())
 }
 
@@ -54,7 +54,7 @@ fn a_client_can_subscribe_before_connecting() -> Result<(), Box<dyn std::error::
         .take_next_message_for_client(a_client_id())?
         .expect("the existing subscription takes effect when the client connects");
 
-    assert_eq!(received.payload.as_slice(), another_payload());
+    assert_eq!(received.payload(), another_payload());
     Ok(())
 }
 
@@ -160,7 +160,7 @@ fn publishing_to_an_unknown_topic_returns_the_original_message() {
     assert!(matches!(
         result,
         Err(PublishError::TopicNotRegistered(message))
-            if message.topic_id == a_topic_id() && message.payload == a_payload()
+            if message.topic_id() == a_topic_id() && message.payload() == a_payload()
     ));
 }
 

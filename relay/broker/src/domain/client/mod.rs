@@ -5,6 +5,7 @@ mod mailbox;
 mod queue_delivery_error;
 pub(crate) use crate::domain::client::mailbox::Mailbox;
 use crate::domain::client_disconnection_error::ClientDisconnectionError;
+use crate::domain::identity_refresh_error::IdentityRefreshError;
 use crate::domain::message::Message;
 use crate::domain::publication_errors::PublicationPermissionError;
 use crate::domain::subscription_error::SubscriptionError;
@@ -89,6 +90,24 @@ impl Client {
 
     pub(crate) fn authenticated_identity(&self) -> Option<&AuthenticatedIdentity> {
         self.identity.as_ref()
+    }
+
+    pub(crate) fn refresh_identity(
+        &mut self,
+        identity: AuthenticatedIdentity,
+    ) -> Result<(), IdentityRefreshError> {
+        if !self.is_connected() {
+            return Err(IdentityRefreshError::ClientNotConnected(self.id));
+        }
+        let current = self
+            .identity
+            .as_ref()
+            .ok_or(IdentityRefreshError::IdentityMismatch(self.id))?;
+        if current.issuer() != identity.issuer() || current.subject() != identity.subject() {
+            return Err(IdentityRefreshError::IdentityMismatch(self.id));
+        }
+        self.identity = Some(identity);
+        Ok(())
     }
 
     pub(crate) fn role(&self) -> ClientRole {

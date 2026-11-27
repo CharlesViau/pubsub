@@ -1,5 +1,5 @@
 use crate::domain::client::{ClientDisconnectReason, ClientId};
-use crate::domain::message::{Message, Reliability, WireFrame};
+use crate::domain::message::{Message, Reliability};
 use crate::domain::topic::TopicId;
 use authentication::AuthenticatedIdentity;
 
@@ -42,12 +42,10 @@ impl Presence {
     /// The message that tells subscribers about `notice`, unless the host
     /// chooses not to encode it.
     pub(crate) fn announcement(&self, notice: PresenceNotice<'_>) -> Option<Message> {
-        Some(Message {
-            topic_id: self.topic_id,
-            sender: None,
-            wire_frame: WireFrame::default(),
-            reliability: Reliability::Reliable,
-            payload: self.encoder.encode(notice)?,
-        })
+        Some(Message::new(
+            self.topic_id,
+            Reliability::Reliable,
+            self.encoder.encode(notice)?,
+        ))
     }
 }

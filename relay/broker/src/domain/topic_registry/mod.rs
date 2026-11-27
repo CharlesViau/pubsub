@@ -33,7 +33,7 @@ impl TopicRegistry {
     }
 
     pub(crate) fn publish(&mut self, message: Message) -> Result<(), PublishError> {
-        let Some(topic) = self.topics.get_mut(&message.topic_id) else {
+        let Some(topic) = self.topics.get_mut(&message.topic_id()) else {
             return Err(PublishError::TopicNotRegistered(message));
         };
 

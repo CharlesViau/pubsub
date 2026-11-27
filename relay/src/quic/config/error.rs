@@ -7,6 +7,8 @@ use crate::QuicServerError;
 pub enum QuicServerConfigError {
     #[error("the command capacity is {configured}, but the channel supports at most {maximum}")]
     CommandCapacityTooLarge { configured: usize, maximum: usize },
+    #[error("the pending connection capacity is {configured}, but supports at most {maximum}")]
+    PendingConnectionCapacityTooLarge { configured: usize, maximum: usize },
     #[error("topic {0:?} is configured more than once")]
     DuplicateTopic(TopicId),
     #[error("topic {0:?} is reserved for the relay")]

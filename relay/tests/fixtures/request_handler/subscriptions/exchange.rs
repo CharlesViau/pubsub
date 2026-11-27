@@ -160,7 +160,7 @@ pub fn take_deliveries(broker: &mut Broker) -> [Option<Vec<u8>>; 2] {
         broker
             .take_next_message_for_client(client_id)
             .expect("the fixture clients are connected")
-            .map(|message| message.payload.clone())
+            .map(|message| message.payload().to_vec())
     })
 }
 

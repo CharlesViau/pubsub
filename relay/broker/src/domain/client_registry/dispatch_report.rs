@@ -13,7 +13,7 @@ pub struct DispatchReport {
 
 impl DispatchReport {
     pub fn clients_requiring_resynchronization(&self) -> &[ClientId] {
-        match self.message.reliability {
+        match self.message.reliability() {
             Reliability::Reliable => &self.full_client_ids,
             Reliability::Unreliable => &[],
         }

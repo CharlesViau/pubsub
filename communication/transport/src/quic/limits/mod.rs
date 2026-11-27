@@ -11,7 +11,7 @@ pub use error::{ConnectionLimitsError, LimitServerError};
 use quinn::{ClientConfig, ServerConfig, TransportConfig, VarInt};
 use std::num::NonZeroUsize;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const DEFAULT_RECEIVE_WINDOW_BYTES: usize = 256 * 1024;
 const DEFAULT_SEND_WINDOW_BYTES: usize = 256 * 1024;
@@ -125,24 +125,25 @@ impl ConnectionLimits {
     }
 
     fn validate_liveness(&self) -> Result<(), ConnectionLimitsError> {
-        if self
-            .keep_alive_interval
-            .is_some_and(|interval| interval.is_zero())
-        {
+        if self.keep_alive_interval.is_some_and(|interval| {
+            interval.is_zero() || Instant::now().checked_add(interval).is_none()
+        }) {
             return Err(ConnectionLimitsError::InvalidKeepAliveInterval);
         }
         let Some(idle_timeout) = self.idle_timeout else {
             return Ok(());
         };
-        let representable = u64::try_from(idle_timeout.as_millis())
+        let milliseconds = u64::try_from(idle_timeout.as_millis())
             .ok()
-            .is_some_and(|milliseconds| VarInt::from_u64(milliseconds).is_ok());
-        if idle_timeout.is_zero() || !representable {
+            .filter(|&milliseconds| milliseconds > 0 && VarInt::from_u64(milliseconds).is_ok())
+            .ok_or(ConnectionLimitsError::InvalidIdleTimeout)?;
+        let encoded_timeout = Duration::from_millis(milliseconds);
+        if Instant::now().checked_add(encoded_timeout).is_none() {
             return Err(ConnectionLimitsError::InvalidIdleTimeout);
         }
         if self
             .keep_alive_interval
-            .is_some_and(|interval| interval >= idle_timeout)
+            .is_some_and(|interval| interval >= encoded_timeout)
         {
             return Err(ConnectionLimitsError::KeepAliveNotBelowIdleTimeout);
         }

@@ -51,7 +51,7 @@ fn a_denied_unsubscription_preserves_delivery() {
         .unwrap()
         .unwrap();
 
-    assert_eq!(delivered.payload, another_payload());
+    assert_eq!(delivered.payload(), another_payload());
 }
 
 #[test]
@@ -160,7 +160,7 @@ fn trusted_subscriptions_allow_player_delivery() {
         .unwrap()
         .unwrap();
 
-    assert_eq!(delivered.payload, another_payload());
+    assert_eq!(delivered.payload(), another_payload());
 }
 
 #[test]

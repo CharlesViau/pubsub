@@ -10,6 +10,26 @@ use communication::{
 };
 
 #[tokio::test]
+async fn removing_a_topic_on_one_relay_clears_its_tracked_subscriptions() {
+    let relay = a_relay().build();
+    let (mut game_server, _events) = a_game_server_on(&[&relay]).await;
+    let alice = relay.player("alice").await;
+    subscribe_player(&mut game_server, FIRST_RELAY, &alice, A_TOPIC).await;
+
+    game_server
+        .relay(FIRST_RELAY)
+        .unwrap()
+        .remove_topic(A_TOPIC)
+        .await
+        .unwrap();
+    let concerned = game_server.relays_concerned_by(A_TOPIC);
+    game_server.close().await.unwrap();
+    relay.close([alice]).await;
+
+    assert!(concerned.is_empty());
+}
+
+#[tokio::test]
 async fn a_publication_reaches_the_players_of_every_relay() {
     let (first, second) = (a_relay().build(), a_relay().build());
     let (mut game_server, _events) = a_game_server_on(&[&first, &second]).await;

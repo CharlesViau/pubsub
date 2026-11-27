@@ -8,6 +8,10 @@ pub use application::direct_messages::{DirectMessageResult, DirectMessenger};
 pub use application::disconnections::{
     ClientDisconnectionResult, ClientDisconnector, DisconnectionSubmissionError,
 };
+pub use application::identity_refresh::{
+    ClientIdentityRefresher, IdentityRefreshFuture, IdentityRefreshResult,
+    IdentityRefreshSubmissionError,
+};
 pub use application::publication_permissions::{
     PermissionSubmissionError, PublicationPermissionManager, PublicationPermissionResult,
 };
@@ -29,7 +33,8 @@ pub use domain::client::{
 };
 pub use domain::client_disconnection_error::ClientDisconnectionError;
 pub use domain::client_registry::{ClientNotConnected, DispatchReport, QueueMessageError};
-pub use domain::message::{Message, Reliability, WireFrame};
+pub use domain::identity_refresh_error::IdentityRefreshError;
+pub use domain::message::{Message, MessageEncoder, Reliability};
 pub use domain::presence::{PresenceEncoder, PresenceNotice};
 pub use domain::publication_errors::{PublicationPermissionError, RequestPublishError};
 pub use domain::subscription_error::SubscriptionError;

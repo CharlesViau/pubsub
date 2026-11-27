@@ -35,9 +35,9 @@ fn an_in_memory_publisher_handles_a_publication_without_a_tokio_runtime() {
     );
     assert_eq!(
         (
-            received.topic_id,
-            received.reliability,
-            received.payload.as_slice()
+            received.topic_id(),
+            received.reliability(),
+            received.payload()
         ),
         (a_topic_id(), Reliability::Unreliable, an_opaque_payload())
     );
@@ -81,13 +81,13 @@ fn the_largest_publication_that_can_be_delivered_is_accepted() {
         .unwrap();
 
     assert_eq!(
-        (reply, received.payload.len()),
+        (reply, received.payload().len()),
         (Packet::PublishAccepted, payload.len())
     );
 }
 
 #[test]
-fn an_accepted_publication_reaches_the_broker_already_encoded_for_its_recipients() {
+fn an_accepted_publication_is_encoded_with_its_authenticated_sender() {
     let publisher = an_in_memory_publisher();
     let handler = an_in_memory_request_processor(publisher.clone());
     let input = a_publish_request()
@@ -100,13 +100,10 @@ fn an_accepted_publication_reaches_the_broker_already_encoded_for_its_recipients
     let received = publisher
         .take_next_message_for_client(a_client_id())
         .unwrap();
-    let encoded = received
-        .wire_frame
-        .get()
-        .expect("the delivery was encoded when the publication was admitted");
+    let encoded = outbound::a_delivery_encoder().frame_of(&received).unwrap();
 
     assert_eq!(
-        decode_frame(encoded).frame,
+        decode_frame(&encoded).frame,
         Frame::delivery(
             Delivery::new(TopicId(a_topic_id().0), an_opaque_payload())
                 .sent_by(protocol::ClientId(a_client_id().0))

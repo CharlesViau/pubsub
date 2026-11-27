@@ -15,7 +15,7 @@ fn dequeue_preserves_insertion_order_and_consumes_each_message() {
         .build();
 
     let received = [topic.dequeue(), topic.dequeue(), topic.dequeue()]
-        .map(|message| message.map(|message| message.payload));
+        .map(|message| message.map(|message| message.payload().to_vec()));
 
     assert_eq!(
         received,
@@ -38,7 +38,7 @@ fn zero_capacity_rejects_the_original_message() {
 
     assert!(matches!(
         result,
-        Err(message) if message.topic_id == a_topic_id() && message.payload == a_payload()
+        Err(message) if message.topic_id() == a_topic_id() && message.payload() == a_payload()
     ));
 }
 
@@ -65,7 +65,7 @@ fn dequeue_frees_capacity_for_the_original_rejected_message() {
     let first = topic.dequeue();
     topic.enqueue(rejected).expect("dequeue freed capacity");
     let received = [first, topic.dequeue(), topic.dequeue()]
-        .map(|message| message.map(|message| message.payload));
+        .map(|message| message.map(|message| message.payload().to_vec()));
 
     assert_eq!(
         received,

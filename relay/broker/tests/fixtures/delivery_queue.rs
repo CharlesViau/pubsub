@@ -45,7 +45,7 @@ pub fn collected_payloads(deliveries: &DeliveryQueue) -> Vec<Vec<u8>> {
     let (messages, receipt) = batch.into_parts();
     let payloads = messages
         .iter()
-        .map(|message| message.payload.clone())
+        .map(|message| message.payload().to_vec())
         .collect();
     deliveries.next_batch(Some(receipt), ONE_MESSAGE).unwrap();
     payloads
@@ -102,7 +102,8 @@ pub fn collect_in_the_background(deliveries: DeliveryQueue, count: usize) -> Joi
 
 fn number_of(message: &Message) -> u32 {
     u32::from_be_bytes(
-        message.payload[..]
+        message
+            .payload()
             .try_into()
             .expect("a numbered message carries four bytes"),
     )

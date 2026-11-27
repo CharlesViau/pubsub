@@ -32,27 +32,19 @@ pub fn a_topic_id() -> TopicId {
 }
 
 pub fn a_message() -> Message {
-    Message {
-        sender: None,
-        wire_frame: Default::default(),
-        topic_id: a_topic_id(),
-        reliability: Reliability::Reliable,
-        payload: b"first".to_vec(),
-    }
+    Message::new(a_topic_id(), Reliability::Reliable, b"first".to_vec())
 }
 
 pub fn another_message() -> Message {
-    Message {
-        payload: b"second".to_vec(),
-        ..a_message()
-    }
+    let mut message = a_message();
+    message.set_payload(b"second".to_vec());
+    message
 }
 
 pub fn an_unreliable_message() -> Message {
-    Message {
-        reliability: Reliability::Unreliable,
-        ..a_message()
-    }
+    let mut message = a_message();
+    message.set_reliability(Reliability::Unreliable);
+    message
 }
 
 pub fn capacity_for_one() -> NonZeroUsize {

@@ -33,7 +33,7 @@ fn a_reliable_replacement_preserves_the_connection_and_subscription() {
         (
             report.queued_client_ids,
             report.full_client_ids.is_empty(),
-            matches!(delivered, Ok(Some(message)) if message.payload == another_payload() && message.reliability == Reliability::Reliable),
+            matches!(delivered, Ok(Some(message)) if message.payload() == another_payload() && message.reliability() == Reliability::Reliable),
             was_subscribed,
         ),
         (vec![a_client_id()], true, true, true)
@@ -102,7 +102,7 @@ fn unreliable_overflow_preserves_the_subscription_for_later_publications() {
     broker.dispatch_next_topic_message(a_topic_id()).unwrap();
     let received = broker.take_next_message_for_client(a_client_id()).unwrap();
 
-    assert!(matches!(received, Some(message) if message.payload == another_payload()));
+    assert!(matches!(received, Some(message) if message.payload() == another_payload()));
 }
 
 #[test]

@@ -1,14 +1,14 @@
 use super::interest::Interest;
-use crate::{ClientId, RelaySender, RequestError, SubscriptionRejection, TopicId};
-use std::ops::{Deref, DerefMut};
+use crate::{
+    ClientId, RelaySender, RequestError, SendPublicationError, SubscriptionRejection, TopicId,
+};
 
 /// One relay of a group, borrowed for operations aimed at one of its
 /// clients: direct messages, subscriptions, publication grants,
 /// disconnection.
 ///
-/// It is the relay's ordinary [`RelaySender`], with one difference: the
-/// group remembers the clients subscribed and unsubscribed through it, and
-/// so knows which relays a topic concerns.
+/// The group remembers the clients subscribed and unsubscribed through it,
+/// and so knows which relays a topic concerns.
 pub struct GroupRelay<'a> {
     sender: &'a mut RelaySender,
     interest: &'a Interest,
@@ -57,18 +57,52 @@ impl<'a> GroupRelay<'a> {
         }
         outcome
     }
-}
 
-impl Deref for GroupRelay<'_> {
-    type Target = RelaySender;
-
-    fn deref(&self) -> &RelaySender {
-        self.sender
+    pub async fn create_topic(&mut self, topic_id: TopicId) -> Result<(), RequestError> {
+        self.sender.create_topic(topic_id).await
     }
-}
 
-impl DerefMut for GroupRelay<'_> {
-    fn deref_mut(&mut self) -> &mut RelaySender {
+    pub async fn remove_topic(&mut self, topic_id: TopicId) -> Result<(), RequestError> {
+        self.sender.remove_topic(topic_id).await?;
+        self.interest.topic_removed(topic_id);
+        Ok(())
+    }
+
+    pub async fn grant_publication(
+        &mut self,
+        client_id: ClientId,
+        topic_id: TopicId,
+    ) -> Result<(), RequestError> {
+        self.sender.grant_publication(client_id, topic_id).await
+    }
+
+    pub async fn revoke_publication(
+        &mut self,
+        client_id: ClientId,
+        topic_id: TopicId,
+    ) -> Result<(), RequestError> {
+        self.sender.revoke_publication(client_id, topic_id).await
+    }
+
+    pub async fn send_to_client(
+        &mut self,
+        client_id: ClientId,
+        payload: &[u8],
+    ) -> Result<(), RequestError> {
+        self.sender.send_to_client(client_id, payload).await
+    }
+
+    pub async fn send_to_client_unreliable(
+        &mut self,
+        client_id: ClientId,
+        payload: &[u8],
+    ) -> Result<(), SendPublicationError> {
         self.sender
+            .send_to_client_unreliable(client_id, payload)
+            .await
+    }
+
+    pub async fn disconnect_client(&mut self, client_id: ClientId) -> Result<(), RequestError> {
+        self.sender.disconnect_client(client_id).await
     }
 }

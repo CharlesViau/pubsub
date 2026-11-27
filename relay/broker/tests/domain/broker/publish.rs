@@ -18,7 +18,7 @@ fn publishing_to_a_full_topic_returns_the_rejected_message() {
     assert!(matches!(
         result,
         Err(PublishError::TopicQueueFull(message))
-            if message.topic_id == a_topic_id() && message.payload == a_payload()
+            if message.topic_id() == a_topic_id() && message.payload() == a_payload()
     ));
 }
 

@@ -4,6 +4,7 @@ mod delivery_batches;
 mod disconnect;
 mod dispatch_next_topic_message;
 mod game_server;
+mod identity_refresh;
 mod lifecycle;
 mod overflow;
 mod publication_permissions;

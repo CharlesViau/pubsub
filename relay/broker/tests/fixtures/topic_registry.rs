@@ -50,7 +50,7 @@ impl TopicRegistryBuilder {
 
     pub fn with_pending_message(mut self, message: Message) -> Self {
         self.topics
-            .entry(message.topic_id)
+            .entry(message.topic_id())
             .or_insert_with(capacity_for_two_messages);
         self.messages = vec![message];
         self

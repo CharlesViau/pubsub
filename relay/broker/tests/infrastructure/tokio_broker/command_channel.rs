@@ -14,13 +14,13 @@ async fn a_full_publisher_returns_the_original_payload_allocation() {
     let (handle, _task) = a_broker_task().with_command_capacity(1).build();
     let _pending = admit(&handle, publish(a_payload()));
     let message = a_message().with_payload(another_payload()).build();
-    let allocation = message.payload.as_ptr();
+    let allocation = message.payload().as_ptr();
 
     let result = handle.publish(message).await;
 
     assert!(
         matches!(result, Err(PublishSubmissionError::CommandQueueFull(message))
-        if message.payload.as_ptr() == allocation && message.payload == another_payload())
+        if message.payload().as_ptr() == allocation && message.payload() == another_payload())
     );
 }
 
@@ -33,7 +33,7 @@ async fn a_closed_publisher_returns_the_original_message() {
 
     assert!(
         matches!(result, Err(PublishSubmissionError::BrokerClosed(message))
-        if message.topic_id == a_topic_id() && message.payload == a_payload())
+        if message.topic_id() == a_topic_id() && message.payload() == a_payload())
     );
 }
 
@@ -53,8 +53,8 @@ async fn an_unstarted_full_queue_returns_the_rejected_publication() {
     assert!(matches!(
         result,
         Err(TrySendError::Full(Publish { message }))
-            if message.topic_id == a_topic_id() && message.payload == another_payload()
-                && message.reliability == Reliability::Unreliable
+            if message.topic_id() == a_topic_id() && message.payload() == another_payload()
+                && message.reliability() == Reliability::Unreliable
     ));
 }
 
@@ -73,8 +73,8 @@ async fn a_dropped_task_returns_the_publication_as_closed() {
     assert!(matches!(
         result,
         Err(TrySendError::Closed(Publish { message }))
-            if message.topic_id == a_topic_id() && message.payload == a_payload()
-                && message.reliability == Reliability::Unreliable
+            if message.topic_id() == a_topic_id() && message.payload() == a_payload()
+                && message.reliability() == Reliability::Unreliable
     ));
 }
 
@@ -89,7 +89,7 @@ async fn dropping_all_handles_replies_to_and_delivers_an_admitted_publication() 
     let received = next_delivery(&mut broker);
 
     assert!(result.is_ok());
-    assert_eq!(received.payload, a_payload());
+    assert_eq!(received.payload(), a_payload());
 }
 
 #[tokio::test]
@@ -104,7 +104,7 @@ async fn a_dropped_reply_receiver_preserves_publications_and_later_replies() {
     let result = complete(later_response).await;
     let first = next_delivery(&mut broker);
     let second = next_delivery(&mut broker);
-    let received_payloads = [first.payload.as_slice(), second.payload.as_slice()];
+    let received_payloads = [first.payload(), second.payload()];
 
     assert!(result.is_ok());
     assert_eq!(received_payloads, [a_payload(), another_payload()]);
@@ -123,7 +123,7 @@ async fn a_cloned_handle_publishes_and_receives_a_reply_after_the_original_is_dr
     let received = next_delivery(&mut broker);
 
     assert!(result.is_ok());
-    assert_eq!(received.payload, a_payload());
+    assert_eq!(received.payload(), a_payload());
 }
 
 #[tokio::test]
@@ -145,7 +145,7 @@ async fn retrying_a_publication_after_a_full_queue_preserves_replies_and_deliver
     let second_result = complete(second_response).await;
     let first = next_delivery(&mut broker);
     let second = next_delivery(&mut broker);
-    let received_payloads = [first.payload.as_slice(), second.payload.as_slice()];
+    let received_payloads = [first.payload(), second.payload()];
     let next_dispatch = broker.dispatch_next_topic_message(a_topic_id()).unwrap();
     let next_message = broker.take_next_message_for_client(a_client_id()).unwrap();
 
@@ -179,7 +179,7 @@ async fn asynchronous_admission_waits_for_capacity_then_preserves_publication_or
     assert!(was_pending);
     assert!(result.is_ok());
     assert_eq!(
-        deliveries.map(|message| message.payload.clone()),
+        deliveries.map(|message| message.payload().to_vec()),
         [a_payload(), another_payload()]
     );
 }
@@ -203,8 +203,8 @@ async fn asynchronous_admission_returns_the_original_command_when_the_queue_clos
 
     assert!(was_pending);
     assert!(matches!(result, Err(SendError(Publish { message }))
-        if message.topic_id == a_topic_id() && message.payload == another_payload()
-            && message.reliability == Reliability::Unreliable));
+        if message.topic_id() == a_topic_id() && message.payload() == another_payload()
+            && message.reliability() == Reliability::Unreliable));
 }
 
 #[tokio::test]
@@ -225,6 +225,6 @@ async fn cancelling_admission_while_full_does_not_enqueue_the_waiting_command() 
     let second = stopped.take_next_message_for_client(a_client_id()).unwrap();
 
     assert!(was_pending);
-    assert_eq!(first.payload, a_payload());
+    assert_eq!(first.payload(), a_payload());
     assert!(second.is_none());
 }

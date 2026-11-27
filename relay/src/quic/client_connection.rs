@@ -126,7 +126,7 @@ struct Lanes<'a> {
 impl Lanes<'_> {
     /// Messages of one topic always share a lane, which keeps them in order.
     fn lane_of(&self, message: &Message) -> usize {
-        message.topic_id.0 as usize % self.count
+        message.topic_id().0 as usize % self.count
     }
 }
 
@@ -139,7 +139,7 @@ async fn send_batch(
     for message in messages {
         let frame = encoder.frame_of(&message)?;
         let lane = lanes.lane_of(&message);
-        send_delivery(lanes.sender, frame, message.reliability, lane, metrics).await?;
+        send_delivery(lanes.sender, frame, message.reliability(), lane, metrics).await?;
     }
     Ok(())
 }

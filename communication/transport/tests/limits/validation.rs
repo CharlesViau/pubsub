@@ -129,3 +129,39 @@ fn an_idle_timeout_without_keep_alives_is_accepted() {
 
     assert_eq!(result, Ok(()));
 }
+
+#[test]
+fn a_keep_alive_interval_that_overflows_the_clock_is_refused() {
+    let limits = some_limits().with_keep_alive(Duration::MAX).build();
+
+    let result = limits.validate(A_LARGEST_MESSAGE_BYTES);
+
+    assert_eq!(result, Err(ConnectionLimitsError::InvalidKeepAliveInterval));
+}
+
+#[test]
+fn an_idle_timeout_that_rounds_down_to_zero_is_refused() {
+    let limits = some_limits()
+        .without_keep_alive()
+        .with_idle_timeout(Duration::from_micros(999))
+        .build();
+
+    let result = limits.validate(A_LARGEST_MESSAGE_BYTES);
+
+    assert_eq!(result, Err(ConnectionLimitsError::InvalidIdleTimeout));
+}
+
+#[test]
+fn a_keep_alive_must_precede_the_encoded_idle_timeout() {
+    let limits = some_limits()
+        .with_keep_alive(Duration::from_millis(1))
+        .with_idle_timeout(Duration::from_micros(1_999))
+        .build();
+
+    let result = limits.validate(A_LARGEST_MESSAGE_BYTES);
+
+    assert_eq!(
+        result,
+        Err(ConnectionLimitsError::KeepAliveNotBelowIdleTimeout)
+    );
+}

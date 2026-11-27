@@ -23,9 +23,7 @@ async fn request_waits_for_capacity_then_returns_the_executed_command_result() {
         (
             waited,
             reports[0].queued_client_ids.as_slice(),
-            deliveries
-                .each_ref()
-                .map(|message| message.payload.as_slice())
+            deliveries.each_ref().map(|message| message.payload())
         ),
         (
             true,
@@ -46,10 +44,7 @@ async fn try_request_returns_the_executed_command_result() {
     let delivery = next_delivery(&mut broker);
 
     assert_eq!(
-        (
-            reports[0].queued_client_ids.as_slice(),
-            delivery.payload.as_slice()
-        ),
+        (reports[0].queued_client_ids.as_slice(), delivery.payload()),
         ([a_client_id()].as_slice(), a_payload())
     );
 }
@@ -58,13 +53,13 @@ async fn try_request_returns_the_executed_command_result() {
 async fn try_request_returns_the_original_command_without_waiting_when_full() {
     let (handle, _task) = a_full_request_queue();
     let command = publish(another_payload());
-    let allocation = command.message.payload.as_ptr();
+    let allocation = command.message.payload().as_ptr();
 
     let result = within_timeout(handle.try_request(command)).await;
 
     assert!(
         matches!(result, Err(BrokerRequestError::NotAdmitted(TrySendError::Full(Publish { message })))
-        if message.payload.as_ptr() == allocation && message.payload == another_payload())
+        if message.payload().as_ptr() == allocation && message.payload() == another_payload())
     );
 }
 
@@ -74,8 +69,8 @@ async fn both_request_modes_return_the_original_command_when_closed() {
     drop(task);
     let waiting = publish(a_payload());
     let immediate = publish(another_payload());
-    let waiting_allocation = waiting.message.payload.as_ptr();
-    let immediate_allocation = immediate.message.payload.as_ptr();
+    let waiting_allocation = waiting.message.payload().as_ptr();
+    let immediate_allocation = immediate.message.payload().as_ptr();
 
     let waiting = within_timeout(handle.request(waiting)).await;
     let immediate = within_timeout(handle.try_request(immediate)).await;
@@ -83,9 +78,9 @@ async fn both_request_modes_return_the_original_command_when_closed() {
     assert_eq!(
         (
             matches!(waiting, Err(BrokerRequestError::NotAdmitted(SendError(Publish { message })))
-                if message.payload.as_ptr() == waiting_allocation && message.payload == a_payload()),
+                if message.payload().as_ptr() == waiting_allocation && message.payload() == a_payload()),
             matches!(immediate, Err(BrokerRequestError::NotAdmitted(TrySendError::Closed(Publish { message })))
-                if message.payload.as_ptr() == immediate_allocation && message.payload == another_payload()),
+                if message.payload().as_ptr() == immediate_allocation && message.payload() == another_payload()),
         ),
         (true, true)
     );
@@ -142,7 +137,7 @@ async fn cancelling_a_request_waiting_for_capacity_does_not_submit_it() {
     let remaining = broker.take_next_message_for_client(a_client_id()).unwrap();
 
     assert_eq!(
-        (waited, first.payload.as_slice(), remaining.is_none()),
+        (waited, first.payload(), remaining.is_none()),
         (true, a_payload(), true)
     );
 }
@@ -167,9 +162,7 @@ async fn cancelling_either_request_mode_after_admission_keeps_the_command_execut
     assert_eq!(
         (
             admitted,
-            deliveries
-                .each_ref()
-                .map(|message| message.payload.as_slice()),
+            deliveries.each_ref().map(|message| message.payload()),
             remaining.is_none()
         ),
         ([true, true], [a_payload(), another_payload()], true)

@@ -99,7 +99,7 @@ async fn a_full_mailbox_still_returns_acceptance_and_the_dispatch_report() {
         }
     );
     assert!(matches!(handled.publication.as_deref(), Some([report])
-        if report.message.payload == another_payload()
+        if report.message.payload() == another_payload()
             && report.full_client_ids == [a_client_id()]
             && report.queued_client_ids.is_empty()
             && report.disconnected_client_ids.is_empty()));

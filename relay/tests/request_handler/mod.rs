@@ -6,5 +6,6 @@ mod publication_permissions;
 mod publisher;
 mod replies;
 mod router;
+mod session;
 mod subscriptions;
 mod unreliable_publications;

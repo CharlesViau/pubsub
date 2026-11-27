@@ -22,7 +22,7 @@ fn client_returns_the_message_queued_for_delivery() {
         .take_next_message_for_delivery()
         .expect("a message was queued for delivery");
 
-    assert_eq!(next.payload.as_slice(), a_payload());
+    assert_eq!(next.payload(), a_payload());
 }
 
 #[test]

@@ -1,11 +1,17 @@
 use super::sends::Sends;
 
+mod receiving;
+mod scheduling;
+
+pub use receiving::*;
+pub use scheduling::*;
+
 pub const A_REASON: &str = "the datagram is too large";
 pub const ANOTHER_REASON: &str = "the connection is closed";
 
 pub fn some_sends() -> SendsBuilder {
     SendsBuilder {
-        sends: Sends::default(),
+        outcomes: Vec::new(),
     }
 }
 
@@ -15,13 +21,13 @@ pub fn everything_sent() -> Sends {
 }
 
 pub struct SendsBuilder {
-    sends: Sends,
+    outcomes: Vec<Result<(), String>>,
 }
 
 impl SendsBuilder {
     pub fn accepted(mut self, count: usize) -> Self {
         for _ in 0..count {
-            self.sends.record(Ok::<(), &str>(()));
+            self.outcomes.push(Ok(()));
         }
         self
     }
@@ -34,11 +40,15 @@ impl SendsBuilder {
     }
 
     pub fn failed_because(mut self, reason: &str) -> Self {
-        self.sends.record(Err(reason));
+        self.outcomes.push(Err(reason.to_owned()));
         self
     }
 
     pub fn build(self) -> Sends {
-        self.sends
+        let mut sends = Sends::for_plan(self.outcomes.len() as u64);
+        for outcome in self.outcomes {
+            sends.record(outcome);
+        }
+        sends
     }
 }

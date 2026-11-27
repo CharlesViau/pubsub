@@ -64,7 +64,7 @@ pub fn take_delivery_payloads(
         .map(|_| {
             broker
                 .take_next_message_for_client(client_id)
-                .map(|message| message.map(|message| message.payload.clone()))
+                .map(|message| message.map(|message| message.payload().to_vec()))
         })
         .collect()
 }
@@ -143,7 +143,7 @@ impl BrokerBuilder {
         self.pending_messages = messages.into_iter().collect();
         for message in &self.pending_messages {
             self.topics
-                .entry(message.topic_id)
+                .entry(message.topic_id())
                 .or_insert_with(capacity_for_two_messages);
         }
         self
@@ -151,7 +151,7 @@ impl BrokerBuilder {
 
     pub fn with_dispatched_message(mut self, message: Message) -> Self {
         self.topics
-            .entry(message.topic_id)
+            .entry(message.topic_id())
             .or_insert_with(capacity_for_two_messages);
         self.dispatched_messages = vec![message];
         self
@@ -209,7 +209,7 @@ impl BrokerBuilder {
                 .expect("the fixture registered the topic");
         }
         for message in self.dispatched_messages {
-            let topic_id = message.topic_id;
+            let topic_id = message.topic_id();
             broker
                 .publish(message)
                 .expect("the fixture topic has capacity");

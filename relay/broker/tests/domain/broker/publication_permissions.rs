@@ -14,13 +14,13 @@ use broker::domain::topic_registry::PublishError;
 fn a_subscription_does_not_allow_a_player_to_publish() {
     let mut broker = a_controlled_broker().build();
     let message = a_message().build();
-    let allocation = message.payload.as_ptr();
+    let allocation = message.payload().as_ptr();
 
     let result = broker.request_publish(a_client_id(), message);
 
     assert!(
         matches!(result, Err(RequestPublishError::Unauthorized { client_id, message })
-        if client_id == a_client_id() && message.payload.as_ptr() == allocation)
+        if client_id == a_client_id() && message.payload().as_ptr() == allocation)
     );
     assert!(
         broker
@@ -35,13 +35,13 @@ fn a_disconnected_publisher_gets_its_original_message_back() {
     let mut broker = a_controlled_broker().build();
     broker.disconnect(a_client_id());
     let message = a_message().build();
-    let allocation = message.payload.as_ptr();
+    let allocation = message.payload().as_ptr();
 
     let result = broker.request_publish(a_client_id(), message);
 
     assert!(
         matches!(result, Err(RequestPublishError::ClientNotConnected { client_id, message })
-        if client_id == a_client_id() && message.payload.as_ptr() == allocation)
+        if client_id == a_client_id() && message.payload().as_ptr() == allocation)
     );
 }
 
@@ -58,7 +58,7 @@ fn a_service_can_publish_without_an_explicit_grant() {
         .unwrap();
 
     assert_eq!(report.queued_client_ids, [a_client_id()]);
-    assert_eq!(report.message.payload, a_payload());
+    assert_eq!(report.message.payload(), a_payload());
 }
 
 #[test]
@@ -72,7 +72,7 @@ fn a_service_still_requires_a_registered_topic() {
 
     assert!(
         matches!(result, Err(RequestPublishError::Publish(PublishError::TopicNotRegistered(message)))
-        if message.topic_id == another_topic_id())
+        if message.topic_id() == another_topic_id())
     );
 }
 
@@ -83,13 +83,13 @@ fn an_authorized_publisher_still_receives_the_rejected_message_when_the_topic_is
         .build();
     grant_player(&mut broker);
     let message = a_message().build();
-    let allocation = message.payload.as_ptr();
+    let allocation = message.payload().as_ptr();
 
     let result = broker.request_publish(a_client_id(), message);
 
     assert!(
         matches!(result, Err(RequestPublishError::Publish(PublishError::TopicQueueFull(message)))
-        if message.payload.as_ptr() == allocation)
+        if message.payload().as_ptr() == allocation)
     );
 }
 

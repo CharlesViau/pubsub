@@ -44,9 +44,9 @@ impl PositionUpdate {
         let mut position = [0.0; AXES];
         for (axis, sent) in position
             .iter_mut()
-            .zip(axes.chunks_exact(BYTES_FOR_AN_AXIS))
+            .zip(axes.as_chunks::<BYTES_FOR_AN_AXIS>().0)
         {
-            *axis = codec.decode([sent[0], sent[1]])?;
+            *axis = codec.decode(*sent)?;
         }
         Ok(Self { entity, position })
     }
