@@ -42,6 +42,12 @@ in `Cargo.toml`), which keeps links fast and the `target` folder small. Your own
 crates keep full debug information. If `target` grows to many gigabytes after
 weeks of work, deleting it is safe.
 
+## Demo
+
+`cargo run -p demo` plays a narrated run in one terminal: two relays, a zone
+server and three players. It is a separate crate that nothing depends on; see
+`demo/README.md` to run it or remove it.
+
 ## Settings
 
 Every setting of the server is an option of its command line, and each option

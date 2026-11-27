@@ -1,0 +1,14 @@
+[package]
+name = "demo"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "A narrated run of the relay, for presentations. Nothing depends on it: it can be deleted."
+
+[dependencies]
+authentication = { path = "../authentication" }
+communication = { path = "../communication" }
+protocol = { path = "../communication/protocol" }
+relay = { path = "../relay" }
+tls-fixtures = { path = "../tests/tls-fixtures" }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }

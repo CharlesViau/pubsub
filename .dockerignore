@@ -46,6 +46,12 @@
 !communication/transport/src/**
 !communication/transport/tests/
 !communication/transport/tests/**
+!demo/
+!demo/Cargo.toml
+!demo/src/
+!demo/src/**
+!demo/tests/
+!demo/tests/**
 **/target/
 **/.git/
 **/.env

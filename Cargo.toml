@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [workspace]
-members = ["authentication", "authentication/oidc", "relay", "relay/broker", "communication", "communication/protocol", "communication/transport", "tests/broker-fixtures", "tests/tls-fixtures"]
+members = ["authentication", "authentication/oidc", "relay", "relay/broker", "communication", "communication/protocol", "communication/transport", "tests/broker-fixtures", "tests/tls-fixtures", "demo"]
 default-members = [".", "authentication", "authentication/oidc", "relay", "relay/broker", "communication", "communication/protocol", "communication/transport"]
 resolver = "3"
 
