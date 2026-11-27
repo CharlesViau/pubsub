@@ -5,12 +5,11 @@ use super::{
 };
 use crate::MessageLimits;
 use bytes::Bytes;
-use protocol::FrameCodec;
+use protocol::{CONNECTION_ENDED_CODE, FrameCodec};
 use std::time::Duration;
 use tokio::time::Instant;
 use transport::quic::{Connection, ConnectionError, ConnectionStats, VarInt};
 
-const INVALID_EXCHANGE: VarInt = VarInt::from_u32(1);
 const INVALID_EXCHANGE_REASON: &[u8] = b"invalid or incomplete exchange";
 
 #[derive(Clone)]
@@ -101,11 +100,17 @@ impl QuicConnection {
 
     pub fn abort_incomplete_exchange(&self) {
         if self.connection.close_reason().is_none() {
-            self.close(INVALID_EXCHANGE, INVALID_EXCHANGE_REASON);
+            self.close_with_explanation(INVALID_EXCHANGE_REASON);
         }
     }
 
-    pub fn close(&self, code: VarInt, reason: &[u8]) {
+    /// Closes the connection for a reason that has no code of its own; the
+    /// peer reads `explanation` as text.
+    pub fn close_with_explanation(&self, explanation: &[u8]) {
+        self.close(VarInt::from_u32(CONNECTION_ENDED_CODE), explanation);
+    }
+
+    fn close(&self, code: VarInt, reason: &[u8]) {
         self.connection.close(code, reason);
     }
 

@@ -1,6 +1,8 @@
 use super::tls::flow_controlled_tls;
 use crate::MessageLimits;
-use crate::quic::{ServerCommunicationConfig, ServerCommunicationConfigError, ServerConfig};
+use crate::quic::{
+    ConnectionLimitsError, ServerCommunicationConfig, ServerCommunicationConfigError, ServerConfig,
+};
 use protocol::minimum_server_frame_length;
 use std::num::NonZeroUsize;
 use std::time::Duration;
@@ -35,10 +37,11 @@ pub fn invalid_configurations() -> [(ServerCommunicationConfig, ServerCommunicat
         ),
         (
             window,
-            ServerCommunicationConfigError::ReceiveWindowTooSmall {
+            ConnectionLimitsError::ReceiveWindowTooSmall {
                 configured: frame_limit - 1,
                 minimum: frame_limit,
-            },
+            }
+            .into(),
         ),
         (
             deadline,

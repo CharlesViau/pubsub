@@ -78,7 +78,7 @@ pub struct ConnectionExchange {
 impl ConnectionExchange {
     pub async fn close_client(&self) {
         self.client
-            .close(0_u32.into(), b"first connection complete");
+            .close_with_explanation(b"first connection complete");
         within_timeout(self.server.closed()).await;
     }
 

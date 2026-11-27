@@ -11,8 +11,8 @@ crate and whatever sits above it, never the ones below.
 
 | Crate | Folder | What it holds | Depends on |
 |---|---|---|---|
-| `protocol` | `communication/protocol` | Wire format: packets, framing, presence events | nothing |
-| `transport` | `communication/transport` | QUIC and TLS set-up | nothing |
+| `protocol` | `communication/protocol` | Wire format: packets, framing, presence events, close codes | nothing |
+| `transport` | `communication/transport` | TLS set-up and connection limits for QUIC | nothing |
 | `communication` | `communication` | Connections, the client SDK, the server request loop | `protocol`, `transport` |
 | `authentication` | `authentication` | Who a client is; the authentication port | nothing |
 | `oidc` | `authentication/oidc` | OpenID Connect adapter (HTTP client, JWT checks) | `authentication` |

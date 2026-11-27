@@ -19,7 +19,7 @@ async fn a_client_reports_disconnected_after_its_transport_is_closed_locally() {
 
     connection
         .server
-        .close(0_u32.into(), b"local transport closed");
+        .close_with_explanation(b"local transport closed");
     let connected = client.is_connected();
     connection.close().await;
 
@@ -33,7 +33,7 @@ async fn a_client_reports_disconnected_after_observing_its_peer_close() {
 
     connection
         .client
-        .close(0_u32.into(), b"peer transport closed");
+        .close_with_explanation(b"peer transport closed");
     complete(connection.server.closed()).await;
     let connected = client.is_connected();
     connection.close().await;

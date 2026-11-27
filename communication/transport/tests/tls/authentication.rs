@@ -2,7 +2,7 @@ use crate::fixtures::a_payload;
 use crate::fixtures::tls_config::*;
 use transport::quic::tls::{
     TlsConfigError, client_config_with_identity_from_pem, peer_has_certificate,
-    server_config_with_client_auth_from_pem,
+    server_config_with_optional_client_auth_from_pem,
 };
 
 #[tokio::test]
@@ -83,7 +83,7 @@ async fn an_expired_client_certificate_is_rejected_by_its_trusted_authority() {
 fn client_authentication_requires_trust_roots() {
     let identity = a_tls_identity().build();
 
-    let configured = server_config_with_client_auth_from_pem(
+    let configured = server_config_with_optional_client_auth_from_pem(
         &identity.certificate_chain,
         &identity.private_key,
         &[],
@@ -98,7 +98,7 @@ fn malformed_client_trust_roots_are_rejected() {
     let identity = a_tls_identity().build();
 
     let results = invalid_certificate_pem_cases().map(|roots| {
-        server_config_with_client_auth_from_pem(
+        server_config_with_optional_client_auth_from_pem(
             &identity.certificate_chain,
             &identity.private_key,
             roots,

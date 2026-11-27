@@ -1,8 +1,6 @@
 use super::{FrameReader, ReadFrameError};
-use protocol::FrameCodec;
+use protocol::{ABANDONED_FRAME_STREAM_CODE, FrameCodec};
 use transport::quic::{ClosedStream, RecvStream, SendStream, StoppedError, VarInt, WriteError};
-
-const INCOMPLETE_FRAME_CODE: VarInt = VarInt::from_u32(1);
 
 pub(crate) struct FramedStream {
     receiving: FrameReader,
@@ -56,7 +54,9 @@ struct FrameWriteGuard<'a> {
 impl Drop for FrameWriteGuard<'_> {
     fn drop(&mut self) {
         if !self.completed {
-            let _ = self.stream.reset(INCOMPLETE_FRAME_CODE);
+            let _ = self
+                .stream
+                .reset(VarInt::from_u32(ABANDONED_FRAME_STREAM_CODE));
         }
     }
 }

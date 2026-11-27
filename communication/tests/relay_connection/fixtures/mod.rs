@@ -1,6 +1,7 @@
 mod authentication;
 pub(crate) mod concurrency;
 pub(crate) mod datagrams;
+pub(crate) mod limits;
 pub(crate) mod overload;
 pub(crate) mod scripted_server;
 mod server;

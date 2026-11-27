@@ -1,6 +1,6 @@
 use super::Error;
 use communication::quic::tls::{
-    client_config_with_identity_from_pem, server_config_with_client_auth_from_pem,
+    client_config_with_identity_from_pem, server_config_with_optional_client_auth_from_pem,
 };
 use communication::quic::{ClientConfig, ServerConfig};
 use std::path::PathBuf;
@@ -24,7 +24,7 @@ impl Identity {
     }
 
     pub fn server_config(&self) -> Result<ServerConfig, Error> {
-        Ok(server_config_with_client_auth_from_pem(
+        Ok(server_config_with_optional_client_auth_from_pem(
             self.certificate.as_bytes(),
             self.private_key.as_bytes(),
             self.certificate.as_bytes(),

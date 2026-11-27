@@ -1,8 +1,10 @@
 use crate::{
-    ConnectionLimits, DEFAULT_DELIVERY_BATCH_SIZE, QuicServerConfig, RequestTimeouts, TopicConfig,
+    ConnectionLimits, DEFAULT_DELIVERY_BATCH_SIZE, QuicServerConfig, QuicServerConfigError,
+    RequestTimeouts, TopicConfig,
 };
 use broker::TopicId;
 use communication::quic;
+use communication::quic::{ConnectionLimitsError, ServerCommunicationConfigError};
 use protocol::{
     ClientId, ClientSubscription, Frame, FrameCodec, Packet, PublicationPermission, RequestId,
 };
@@ -35,6 +37,28 @@ pub fn a_config() -> QuicServerConfig {
         message_limits: communication::MessageLimits::default(),
         topics: vec![a_topic()],
         ..Default::default()
+    }
+}
+
+/// What the connections themselves refuse in a configuration, when that is
+/// why it was rejected.
+pub fn communication_refusal(
+    result: Result<(), QuicServerConfigError>,
+) -> Option<ServerCommunicationConfigError> {
+    match result {
+        Err(QuicServerConfigError::Communication(refusal)) => Some(refusal),
+        _ => None,
+    }
+}
+
+/// The connection limit a configuration breaks, when that is why it was
+/// rejected.
+pub fn connection_limits_refusal(
+    result: Result<(), QuicServerConfigError>,
+) -> Option<ConnectionLimitsError> {
+    match communication_refusal(result) {
+        Some(ServerCommunicationConfigError::ConnectionLimits(refusal)) => Some(refusal),
+        _ => None,
     }
 }
 

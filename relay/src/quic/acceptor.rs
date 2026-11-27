@@ -23,8 +23,6 @@ use tokio::time::Instant;
 #[path = "../../tests/quic_support/registration.rs"]
 mod tests;
 
-const CLIENT_ENDED: quic::VarInt = quic::VarInt::from_u32(1);
-
 #[derive(Clone)]
 pub(super) struct ClientAcceptor {
     broker_handle: BrokerHandle,
@@ -402,6 +400,6 @@ fn close_after_result<T>(connection: &quic::QuicConnection, result: &Result<T, C
     if matches!(result, Err(ClientError::AuthenticationExpired)) {
         connection.close_with_details(CloseReason::AuthenticationExpired, reason.as_bytes());
     } else {
-        connection.close(CLIENT_ENDED, reason.as_bytes());
+        connection.close_with_explanation(reason.as_bytes());
     }
 }

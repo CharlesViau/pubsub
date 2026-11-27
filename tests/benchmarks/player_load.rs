@@ -20,7 +20,7 @@ use clap::{Arg, ArgAction, Command, value_parser};
 use communication::quic::ClientConfig;
 use communication::quic::tls::{
     client_config_from_pem, client_config_with_identity_from_pem,
-    server_config_with_client_auth_from_pem,
+    server_config_with_optional_client_auth_from_pem,
 };
 use communication::{
     ClientId, PresenceEvent, RelayConnection, RelayConnectionConfig, RelayReceiver, RelaySender,
@@ -321,7 +321,7 @@ async fn run(scenario: Scenario) -> Result<(), Error> {
     );
     let server = QuicServer::bind(
         SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
-        server_config_with_client_auth_from_pem(certificate, key, certificate)?,
+        server_config_with_optional_client_auth_from_pem(certificate, key, certificate)?,
         relay_config(scenario.players),
     )?;
     let address = server.local_addr()?;

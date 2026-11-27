@@ -7,8 +7,8 @@ pub use crate::request_handler::PublishRateLimit;
 use authentication::AuthenticationGateway;
 use broker::{Broker, BrokerSettings, TopicId};
 use communication::MessageLimits;
-pub use communication::quic::ConnectionLimits;
 use communication::quic::ServerCommunicationConfig;
+pub use communication::quic::{ConnectionLimits, MAX_RELIABLE_LANES};
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 
@@ -18,9 +18,6 @@ pub const DEFAULT_DELIVERY_BATCH_SIZE: usize = 16;
 pub const DEFAULT_MAX_TOPICS: usize = 65_536;
 const DEFAULT_QUEUE_CAPACITY: usize = 256;
 const DEFAULT_MAX_CONNECTIONS: usize = 1024;
-/// Clients accept a limited number of incoming streams (100 with the SDK's
-/// default transport settings), so the lanes must stay well below that.
-pub const MAX_RELIABLE_LANES: usize = 64;
 
 /// Limits that protect the relay from its own clients.
 #[derive(Debug, Clone, Copy)]

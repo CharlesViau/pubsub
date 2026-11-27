@@ -3,11 +3,16 @@ use super::wire::read_frame;
 use crate::fixtures::within_timeout;
 use communication::quic::{Connection, ConnectionError, RecvStream, SendStream};
 use protocol::{FrameCodec, Packet, RequestId};
+use std::future::{Future, poll_fn};
+use std::pin::pin;
+use std::task::Poll;
 
 pub(crate) struct ScriptedPeer {
     connection: Connection,
     requests: Option<RequestStream>,
     deliveries: Option<SendStream>,
+    /// Streams opened only to find out how many the client grants.
+    granted_streams: Vec<SendStream>,
 }
 
 struct RequestStream {
@@ -84,7 +89,31 @@ impl ScriptedPeer {
             connection,
             requests: None,
             deliveries: None,
+            granted_streams: Vec::new(),
         }
+    }
+
+    /// How many delivery streams the client lets this peer hold open at
+    /// once, counting no further than `attempts`.
+    pub(crate) async fn delivery_streams_granted(&mut self, attempts: usize) -> usize {
+        while self.granted_streams.len() < attempts {
+            let Some(stream) = ready_now(self.connection.open_uni()).await else {
+                break;
+            };
+            self.granted_streams.push(stream.unwrap());
+        }
+        self.granted_streams.len()
+    }
+
+    /// Whether the client makes this peer wait for a stream both ends would
+    /// write on.
+    pub(crate) async fn waits_for_a_two_way_stream(&self) -> bool {
+        ready_now(self.connection.open_bi()).await.is_none()
+    }
+
+    /// The largest datagram the client says it accepts.
+    pub(crate) fn largest_datagram_bytes(&self) -> Option<usize> {
+        self.connection.max_datagram_size()
     }
 
     pub(crate) async fn request_id(&mut self) -> RequestId {
@@ -158,4 +187,16 @@ impl ScriptedPeer {
         }
         self.requests.as_mut().unwrap()
     }
+}
+
+/// What `operation` produces when it can finish without waiting.
+async fn ready_now<T>(operation: impl Future<Output = T>) -> Option<T> {
+    let mut operation = pin!(operation);
+    poll_fn(|context| {
+        Poll::Ready(match operation.as_mut().poll(context) {
+            Poll::Ready(output) => Some(output),
+            Poll::Pending => None,
+        })
+    })
+    .await
 }

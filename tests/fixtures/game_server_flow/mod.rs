@@ -9,7 +9,7 @@ use ::relay::{
 };
 use communication::quic::tls::{
     client_config_from_pem, client_config_with_identity_from_pem,
-    server_config_with_client_auth_from_pem,
+    server_config_with_optional_client_auth_from_pem,
 };
 use communication::quic::{self};
 use communication::{
@@ -126,7 +126,8 @@ impl RelayBuilder {
         };
         let server = QuicServer::bind(
             SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
-            server_config_with_client_auth_from_pem(certificate, private_key, certificate).unwrap(),
+            server_config_with_optional_client_auth_from_pem(certificate, private_key, certificate)
+                .unwrap(),
             config,
         )
         .unwrap();

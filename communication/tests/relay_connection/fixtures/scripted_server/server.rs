@@ -1,6 +1,7 @@
 use super::peer::ScriptedPeer;
 use super::{ACCESS_TOKEN, Reply};
-use crate::fixtures::{SERVER_NAME, loopback_address, trusted_tls, within_timeout};
+use crate::fixtures::tls::TrustedTls;
+use crate::fixtures::{SERVER_NAME, loopback_address, within_timeout};
 use communication::MessageLimits;
 use communication::quic::{self, Endpoint};
 use communication::{ConnectError, RelayConnection, RelayConnectionConfig};
@@ -43,11 +44,12 @@ impl ScriptedServerBuilder {
     }
 
     pub(crate) fn build(self) -> ScriptedServer {
-        let (mut server_tls, client_tls) = trusted_tls();
-        server_tls.transport_config(Arc::new(self.transport));
+        let mut tls = TrustedTls::generate();
+        tls.server.transport_config(Arc::new(self.transport));
         ScriptedServer {
-            endpoint: Endpoint::server(server_tls, loopback_address()).unwrap(),
-            client_tls,
+            endpoint: Endpoint::server(tls.server, loopback_address()).unwrap(),
+            client_tls: tls.service,
+            player_tls: tls.player,
             request_timeout: self.request_timeout,
             message_limits: self.message_limits,
         }
@@ -57,6 +59,7 @@ impl ScriptedServerBuilder {
 pub(crate) struct ScriptedServer {
     endpoint: Endpoint,
     client_tls: quic::ClientConfig,
+    player_tls: quic::ClientConfig,
     request_timeout: Duration,
     message_limits: MessageLimits,
 }
@@ -79,13 +82,16 @@ impl ScriptedServer {
     }
 
     pub(crate) async fn connect(&self) -> (RelayConnection, ScriptedPeer) {
-        let (client, peer) = within_timeout(async {
-            tokio::join!(
-                RelayConnection::connect(self.client_config()),
-                self.accept()
-            )
-        })
-        .await;
+        self.connect_with(self.client_config()).await
+    }
+
+    pub(crate) async fn connect_with(
+        &self,
+        config: RelayConnectionConfig,
+    ) -> (RelayConnection, ScriptedPeer) {
+        let (client, peer) =
+            within_timeout(async { tokio::join!(RelayConnection::connect(config), self.accept()) })
+                .await;
         (client.unwrap(), peer)
     }
 
@@ -114,12 +120,19 @@ impl ScriptedServer {
         within_timeout(self.endpoint.wait_idle()).await;
     }
 
+    /// The configuration of a client that presents a certificate.
     pub(crate) fn client_config(&self) -> RelayConnectionConfig {
-        let mut config = RelayConnectionConfig::new(
-            self.endpoint.local_addr().unwrap(),
-            SERVER_NAME,
-            self.client_tls.clone(),
-        );
+        self.config_with(self.client_tls.clone())
+    }
+
+    /// The configuration of a client that presents no certificate.
+    pub(crate) fn player_config(&self) -> RelayConnectionConfig {
+        self.config_with(self.player_tls.clone())
+    }
+
+    fn config_with(&self, tls: quic::ClientConfig) -> RelayConnectionConfig {
+        let mut config =
+            RelayConnectionConfig::new(self.endpoint.local_addr().unwrap(), SERVER_NAME, tls);
         config.request_timeout = self.request_timeout;
         config.message_limits = self.message_limits;
         config

@@ -10,8 +10,6 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::task::JoinHandle;
 
-const SERVER_SHUTDOWN: quic::VarInt = quic::VarInt::from_u32(0);
-
 pub struct QuicServer {
     endpoint: quic::Endpoint,
     broker_handle: BrokerHandle,
@@ -115,7 +113,7 @@ async fn supervise_connections(
 }
 
 pub(super) fn close_endpoint(endpoint: &quic::Endpoint) {
-    endpoint.close(SERVER_SHUTDOWN, b"server shutdown");
+    quic::shut_down(endpoint, b"server shutdown");
 }
 
 #[cfg(test)]

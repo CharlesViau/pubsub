@@ -113,7 +113,7 @@ impl TlsExchange {
     }
 }
 
-pub(super) async fn connect_configurations(
+pub(in crate::fixtures) async fn connect_configurations(
     server: ServerConfig,
     client: ClientConfig,
 ) -> TlsExchange {

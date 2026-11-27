@@ -39,4 +39,18 @@ impl RelayConnectionConfig {
         self.access_token = Some(access_token.into());
         self
     }
+
+    /// Replaces the connection limits of `connection_config`, which are the
+    /// default ones when it comes from [`quic::tls`].
+    ///
+    /// Both windows must hold the largest message, so change
+    /// `message_limits` before calling this, not after.
+    pub fn with_connection_limits(
+        mut self,
+        limits: quic::ConnectionLimits,
+    ) -> Result<Self, quic::ConnectionLimitsError> {
+        self.connection_config =
+            quic::limit_client(self.connection_config, &limits, self.message_limits)?;
+        Ok(self)
+    }
 }

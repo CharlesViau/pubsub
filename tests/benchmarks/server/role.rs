@@ -3,7 +3,7 @@ use crate::server::{Error, TrafficObservation, control};
 use crate::server::{SHUTDOWN_TIMEOUT, loopback_address, settings::Settings};
 use ::relay::QuicServer;
 use clap::{Arg, ArgMatches, Command, value_parser};
-use communication::quic::tls::server_config_with_client_auth_from_pem;
+use communication::quic::tls::server_config_with_optional_client_auth_from_pem;
 use std::ffi::OsStr;
 use std::io::{self, BufRead, Write};
 use std::num::{NonZeroU32, NonZeroUsize};
@@ -24,7 +24,8 @@ fn run(arguments: impl Iterator<Item = std::ffi::OsString>) -> Result<(), Error>
     let settings = settings(&matches);
     let certificate = std::fs::read(value::<PathBuf>(&matches, "certificate"))?;
     let private_key = std::fs::read(value::<PathBuf>(&matches, "private-key"))?;
-    let tls = server_config_with_client_auth_from_pem(&certificate, &private_key, &certificate)?;
+    let tls =
+        server_config_with_optional_client_auth_from_pem(&certificate, &private_key, &certificate)?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(settings.workers.get())
         .enable_all()

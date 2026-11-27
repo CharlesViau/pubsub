@@ -5,6 +5,7 @@ use quinn::rustls::server::{WebPkiClientVerifier, danger::ClientCertVerifier};
 use quinn::{ServerConfig, rustls};
 use std::sync::Arc;
 
+/// A server that asks no client for a certificate.
 pub fn server_config_from_pem(
     certificate_chain: &[u8],
     private_key: &[u8],
@@ -18,7 +19,13 @@ pub fn server_config_from_pem(
     )
 }
 
-pub fn server_config_with_client_auth_from_pem(
+/// A server that verifies the certificate of the clients that present one,
+/// and still accepts those that present none.
+///
+/// A certificate that is not signed by `trusted_client_certificates` refuses
+/// the connection. [`peer_has_certificate`](super::peer_has_certificate)
+/// tells the two kinds of accepted client apart.
+pub fn server_config_with_optional_client_auth_from_pem(
     certificate_chain: &[u8],
     private_key: &[u8],
     trusted_client_certificates: &[u8],

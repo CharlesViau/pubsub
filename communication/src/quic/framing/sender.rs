@@ -1,10 +1,9 @@
 use bytes::Bytes;
-use protocol::Reliability;
+use protocol::{CONNECTION_ENDED_CODE, Reliability};
 use transport::quic::{
     Connection, ConnectionError, SendDatagramError, SendStream, VarInt, WriteError,
 };
 
-const INCOMPLETE_RELIABLE_FRAME_CODE: VarInt = VarInt::from_u32(1);
 const INCOMPLETE_RELIABLE_FRAME_REASON: &[u8] = b"reliable frame write did not complete";
 
 #[derive(Debug, thiserror::Error)]
@@ -101,7 +100,7 @@ impl Drop for ReliableWriteGuard<'_> {
     fn drop(&mut self) {
         if !self.frame_written && self.connection.close_reason().is_none() {
             self.connection.close(
-                INCOMPLETE_RELIABLE_FRAME_CODE,
+                VarInt::from_u32(CONNECTION_ENDED_CODE),
                 INCOMPLETE_RELIABLE_FRAME_REASON,
             );
         }

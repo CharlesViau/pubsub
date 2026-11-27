@@ -59,7 +59,7 @@ impl RequestExchange {
             }
             self.connections
                 .client
-                .close(0_u32.into(), b"requests complete");
+                .close_with_explanation(b"requests complete");
             outcomes
         };
 

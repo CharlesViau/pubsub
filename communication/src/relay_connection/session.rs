@@ -1,8 +1,6 @@
 use crate::CloseError;
-use crate::quic::{Endpoint, QuicConnection, VarInt};
+use crate::quic::{self, Endpoint, QuicConnection};
 use std::time::Duration;
-
-const CLIENT_CLOSED: VarInt = VarInt::from_u32(0);
 
 pub(super) struct Session {
     endpoint: Endpoint,
@@ -31,7 +29,7 @@ impl Session {
     }
 
     fn close_endpoint(&self) {
-        self.endpoint.close(CLIENT_CLOSED, b"client closed");
+        quic::shut_down(&self.endpoint, b"client closed");
     }
 }
 

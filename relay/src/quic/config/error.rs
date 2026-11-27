@@ -15,72 +15,10 @@ pub enum QuicServerConfigError {
     TooManyTopics { configured: usize, maximum: usize },
     #[error("{configured} reliable lanes are configured, but clients accept at most {maximum}")]
     TooManyReliableLanes { configured: usize, maximum: usize },
-    #[error("the keep-alive interval must be positive")]
-    InvalidKeepAliveInterval,
-    #[error("the idle timeout must be positive and representable in QUIC")]
-    InvalidIdleTimeout,
-    #[error("the keep-alive interval must be shorter than the idle timeout")]
-    KeepAliveNotBelowIdleTimeout,
-    #[error(
-        "the frame limit is {configured} bytes, but control frames and minimum publications require {minimum}"
-    )]
-    FrameLimitTooSmall { configured: usize, minimum: usize },
-    #[error(
-        "the receive window is {configured} bytes, but must fit the {minimum}-byte frame limit"
-    )]
-    ReceiveWindowTooSmall { configured: usize, minimum: usize },
-    #[error("the send window is {configured} bytes, but must fit the {minimum}-byte frame limit")]
-    SendWindowTooSmall { configured: usize, minimum: usize },
-    #[error("the receive window of {0} bytes exceeds QUIC's representable limit")]
-    ReceiveWindowTooLarge(usize),
-    #[error("the first request timeout must be positive and representable as a deadline")]
-    InvalidFirstRequestTimeout,
-    #[error("the frame completion timeout must be positive and representable as a deadline")]
-    InvalidFrameCompletionTimeout,
-}
-
-impl From<ServerCommunicationConfigError> for QuicServerConfigError {
-    fn from(error: ServerCommunicationConfigError) -> Self {
-        match error {
-            ServerCommunicationConfigError::FrameLimitTooSmall {
-                configured,
-                minimum,
-            } => Self::FrameLimitTooSmall {
-                configured,
-                minimum,
-            },
-            ServerCommunicationConfigError::ReceiveWindowTooSmall {
-                configured,
-                minimum,
-            } => Self::ReceiveWindowTooSmall {
-                configured,
-                minimum,
-            },
-            ServerCommunicationConfigError::SendWindowTooSmall {
-                configured,
-                minimum,
-            } => Self::SendWindowTooSmall {
-                configured,
-                minimum,
-            },
-            ServerCommunicationConfigError::ReceiveWindowTooLarge(window) => {
-                Self::ReceiveWindowTooLarge(window)
-            }
-            ServerCommunicationConfigError::InvalidKeepAliveInterval => {
-                Self::InvalidKeepAliveInterval
-            }
-            ServerCommunicationConfigError::InvalidIdleTimeout => Self::InvalidIdleTimeout,
-            ServerCommunicationConfigError::KeepAliveNotBelowIdleTimeout => {
-                Self::KeepAliveNotBelowIdleTimeout
-            }
-            ServerCommunicationConfigError::InvalidFirstRequestTimeout => {
-                Self::InvalidFirstRequestTimeout
-            }
-            ServerCommunicationConfigError::InvalidFrameCompletionTimeout => {
-                Self::InvalidFrameCompletionTimeout
-            }
-        }
-    }
+    /// What the connections themselves refuse: frame limit, windows,
+    /// liveness and request deadlines.
+    #[error(transparent)]
+    Communication(#[from] ServerCommunicationConfigError),
 }
 
 impl From<ConfigureServerError> for QuicServerError {

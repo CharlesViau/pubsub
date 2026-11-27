@@ -8,7 +8,9 @@ pub(crate) use options::ServerOptions;
 
 use ::relay::{QuicServer, QuicServerError, RelayMetrics};
 use communication::quic;
-use communication::quic::tls::{server_config_from_pem, server_config_with_client_auth_from_pem};
+use communication::quic::tls::{
+    server_config_from_pem, server_config_with_optional_client_auth_from_pem,
+};
 use std::future::Future;
 use std::io;
 use std::num::NonZeroUsize;
@@ -50,7 +52,7 @@ fn load_tls_identity(options: &ServerOptions) -> Result<quic::ServerConfig, Serv
     let certificate = read_identity(&options.certificate)?;
     let private_key = read_identity(&options.private_key)?;
     match &options.service_ca {
-        Some(path) => Ok(server_config_with_client_auth_from_pem(
+        Some(path) => Ok(server_config_with_optional_client_auth_from_pem(
             &certificate,
             &private_key,
             &read_identity(path)?,

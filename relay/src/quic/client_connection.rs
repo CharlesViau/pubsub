@@ -90,7 +90,8 @@ impl ClientConnection for QuicClientConnection {
         }
         match reason {
             ClientDisconnectReason::Disconnected => {
-                self.connection.close(1_u32.into(), b"client disconnected");
+                self.connection
+                    .close_with_explanation(b"client disconnected");
             }
             ClientDisconnectReason::ResynchronizationRequired => {
                 self.metrics.slow_client_disconnected();

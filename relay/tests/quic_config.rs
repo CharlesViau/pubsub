@@ -2,6 +2,7 @@
 mod fixtures;
 
 use crate::{QuicServer, QuicServerConfigError, QuicServerError};
+use communication::quic::{ConnectionLimitsError, ServerCommunicationConfigError};
 use fixtures::*;
 use std::net::UdpSocket;
 use std::num::NonZeroUsize;
@@ -63,8 +64,8 @@ fn the_message_budget_must_fit_a_permission_request_with_maximum_identifiers() {
     let result = config.validate();
 
     assert!(matches!(
-        result,
-        Err(QuicServerConfigError::FrameLimitTooSmall { .. })
+        communication_refusal(result),
+        Some(ServerCommunicationConfigError::FrameLimitTooSmall { .. })
     ));
 }
 
@@ -101,8 +102,8 @@ fn the_receive_window_must_fit_the_configured_frame_budget() {
     let result = config.validate();
 
     assert!(matches!(
-        result,
-        Err(QuicServerConfigError::ReceiveWindowTooSmall { .. })
+        connection_limits_refusal(result),
+        Some(ConnectionLimitsError::ReceiveWindowTooSmall { .. })
     ));
 }
 
@@ -115,8 +116,8 @@ fn the_send_window_must_fit_the_configured_frame_budget() {
     let result = config.validate();
 
     assert!(matches!(
-        result,
-        Err(QuicServerConfigError::SendWindowTooSmall { .. })
+        connection_limits_refusal(result),
+        Some(ConnectionLimitsError::SendWindowTooSmall { .. })
     ));
 }
 
@@ -128,8 +129,8 @@ fn a_zero_first_request_deadline_is_rejected() {
     let result = config.validate();
 
     assert!(matches!(
-        result,
-        Err(QuicServerConfigError::InvalidFirstRequestTimeout)
+        communication_refusal(result),
+        Some(ServerCommunicationConfigError::InvalidFirstRequestTimeout)
     ));
 }
 
@@ -141,8 +142,8 @@ fn a_zero_frame_completion_deadline_is_rejected() {
     let result = config.validate();
 
     assert!(matches!(
-        result,
-        Err(QuicServerConfigError::InvalidFrameCompletionTimeout)
+        communication_refusal(result),
+        Some(ServerCommunicationConfigError::InvalidFrameCompletionTimeout)
     ));
 }
 
@@ -154,8 +155,8 @@ fn an_unrepresentable_deadline_is_rejected() {
     let result = config.validate();
 
     assert!(matches!(
-        result,
-        Err(QuicServerConfigError::InvalidFrameCompletionTimeout)
+        communication_refusal(result),
+        Some(ServerCommunicationConfigError::InvalidFrameCompletionTimeout)
     ));
 }
 
@@ -199,8 +200,8 @@ fn a_receive_window_larger_than_quic_can_represent_is_rejected() {
     let result = config.validate();
 
     assert!(matches!(
-        result,
-        Err(QuicServerConfigError::ReceiveWindowTooLarge(_))
+        connection_limits_refusal(result),
+        Some(ConnectionLimitsError::ReceiveWindowTooLarge(_))
     ));
 }
 
